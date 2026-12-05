@@ -71,7 +71,22 @@ export async function ensureSchema(): Promise<void> {
       deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS site_visits (
+      id BIGSERIAL PRIMARY KEY,
+      visitor_id TEXT NOT NULL,
+      path TEXT NOT NULL,
+      device TEXT NOT NULL DEFAULT 'desktop',
+      is_new BOOLEAN NOT NULL DEFAULT FALSE,
+      ts TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS site_visits_ts_idx ON site_visits (ts)`;
   schemaReady = true;
+}
+
+export function getSqlClient() {
+  return getSql();
 }
 
 /** IDs of tournaments deleted on the server (tombstones) so stale devices cannot resurrect them. */

@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import { BarChart3, Building2, Calendar, Clock, MapPin, Trophy, Users } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BarChart3, Building2, ChevronDown, Eye, Smartphone, Calendar, Clock, MapPin, Trophy, Users } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import { useApp } from '@/context/AppContext';
 import { Tournament } from '@/types/tournament';
@@ -92,6 +92,60 @@ function Card({
       {children}
     </section>
   );
+}
+
+function Accordion({
+  title,
+  icon: Icon,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  icon: React.ComponentType<{ className?: string }>;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className="rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] overflow-hidden">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center justify-between gap-2 p-4 text-left"
+      >
+        <span className="flex items-center gap-2 font-display text-sm font-bold">
+          <Icon className="h-4 w-4 text-[var(--primary)]" />
+          {title}
+        </span>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+      {open && <div className="space-y-3 border-t border-[var(--border-warm)] p-4">{children}</div>}
+    </section>
+  );
+}
+
+interface VisitStats {
+  configured: boolean;
+  error?: string;
+  totals?: {
+    views: number;
+    uniq: number;
+    uniq_1d: number;
+    uniq_7d: number;
+    uniq_30d: number;
+    views_1d: number;
+    new_visitors: number;
+    since: string | null;
+  };
+  daily?: { d: string; views: number; uniq: number }[];
+  pages?: { path: string; views: number }[];
+  devices?: { device: string; uniq: number }[];
+  returning?: number;
 }
 
 function computeStats(tournaments: Tournament[]) {
@@ -200,6 +254,13 @@ export default function StatsPage() {
   const [openKey, setOpenKey] = useState<string | null>(null);
 
   const stats = useMemo(() => computeStats(tournaments), [tournaments]);
+  const [visits, setVisits] = useState<VisitStats | null>(null);
+  useEffect(() => {
+    fetch('/api/visit', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then(setVisits)
+      .catch(() => setVisits({ configured: true, error: 'failed' }));
+  }, []);
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'site', label: isId ? 'Website' : 'Website' },
@@ -260,7 +321,7 @@ export default function StatsPage() {
           ))}
         </div>
 
-        {empty && (
+        {empty && tab !== 'site' && (
           <p className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 text-center text-xs text-[var(--text-secondary)]">
             {isId
               ? 'Belum ada data turnamen untuk dianalisis.'
@@ -268,41 +329,135 @@ export default function StatsPage() {
           </p>
         )}
 
-        {!empty && tab === 'site' && (
+        {tab === 'site' && (
           <>
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                { label: isId ? 'Turnamen' : 'Tournaments', value: tournaments.length },
-                { label: isId ? 'Pemain Unik' : 'Unique Players', value: stats.players.length },
-                { label: isId ? 'Match Selesai' : 'Matches Played', value: stats.totalMatches },
-                {
-                  label: isId ? 'Rata-rata Pemain' : 'Avg Players',
-                  value: stats.avgPlayers.toFixed(1),
-                },
-              ].map((c) => (
-                <div
-                  key={c.label}
-                  className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-3 text-center"
+            <Accordion
+              title={isId ? 'Pengunjung (Visitors)' : 'Visitors'}
+              icon={Eye}
+              defaultOpen
+            >
+              {!visits ? (
+                <p className="text-xs text-[var(--text-muted)]">
+                  {isId ? 'Memuat...' : 'Loading...'}
+                </p>
+              ) : !visits.configured || visits.error || !visits.totals ? (
+                <p className="text-xs text-[var(--text-muted)]">
+                  {isId
+                    ? 'Data pengunjung belum tersedia (database belum terhubung).'
+                    : 'Visitor data unavailable (database not connected).'}
+                </p>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { l: isId ? 'Pengunjung Unik' : 'Unique Visitors', v: visits.totals.uniq },
+                      { l: isId ? 'Total Page Views' : 'Total Page Views', v: visits.totals.views },
+                      { l: isId ? 'Unik 24 Jam' : 'Unique (24h)', v: visits.totals.uniq_1d },
+                      { l: isId ? 'Unik 7 Hari' : 'Unique (7d)', v: visits.totals.uniq_7d },
+                      { l: isId ? 'Unik 30 Hari' : 'Unique (30d)', v: visits.totals.uniq_30d },
+                      { l: isId ? 'Views 24 Jam' : 'Views (24h)', v: visits.totals.views_1d },
+                      { l: isId ? 'Pengunjung Baru' : 'New Visitors', v: visits.totals.new_visitors },
+                      { l: isId ? 'Pengunjung Kembali' : 'Returning Visitors', v: visits.returning ?? 0 },
+                    ].map((c) => (
+                      <div
+                        key={c.l}
+                        className="rounded-2xl bg-[var(--bg-surface-soft)] p-2.5 text-center"
+                      >
+                        <p className="font-display text-lg font-extrabold text-[var(--primary)]">
+                          {c.v}
+                        </p>
+                        <p className="text-[10px] text-[var(--text-muted)]">{c.l}</p>
+                      </div>
+                    ))}
+                  </div>
+                  {visits.totals.since && (
+                    <p className="text-[10px] text-[var(--text-muted)]">
+                      {isId ? 'Dihitung sejak' : 'Tracking since'}{' '}
+                      {new Date(visits.totals.since).toLocaleDateString(isId ? 'id-ID' : 'en-US')}
+                    </p>
+                  )}
+                </>
+              )}
+            </Accordion>
+
+            {visits?.totals && (
+              <>
+                <Accordion
+                  title={isId ? 'Pengunjung 14 Hari Terakhir' : 'Visitors – Last 14 Days'}
+                  icon={BarChart3}
                 >
-                  <p className="font-display text-xl font-extrabold text-[var(--primary)]">
-                    {c.value}
+                  <Bars
+                    items={(visits.daily || []).map((x) => ({ label: x.d, value: x.uniq }))}
+                  />
+                  <p className="text-[10px] text-[var(--text-muted)]">
+                    {isId ? 'Jumlah pengunjung unik per hari.' : 'Unique visitors per day.'}
                   </p>
-                  <p className="text-[11px] text-[var(--text-muted)]">{c.label}</p>
-                </div>
-              ))}
-            </div>
-            <Card title={isId ? 'Hari Paling Ramai' : 'Busiest Days'} icon={Calendar}>
-              <Bars items={stats.days.map((v, i) => ({ label: DAYS[i], value: v }))} />
-            </Card>
-            <Card title={isId ? 'Jam Mulai Sesi' : 'Session Start Hours'} icon={Clock}>
-              <Bars items={hourItems} />
-            </Card>
-            <Card title={isId ? 'Turnamen per Bulan' : 'Tournaments per Month'} icon={BarChart3}>
-              <Bars items={monthItems} />
-            </Card>
-            <Card title={isId ? 'Format Terpopuler' : 'Popular Formats'} icon={Trophy}>
-              <Bars items={formatItems} />
-            </Card>
+                </Accordion>
+                <Accordion title={isId ? 'Halaman Terpopuler' : 'Top Pages'} icon={Eye}>
+                  <Bars
+                    items={(visits.pages || []).map((x) => ({ label: x.path, value: x.views }))}
+                  />
+                </Accordion>
+                <Accordion title={isId ? 'Perangkat' : 'Devices'} icon={Smartphone}>
+                  <Bars
+                    items={(visits.devices || []).map((x) => ({
+                      label:
+                        x.device === 'mobile'
+                          ? isId
+                            ? 'HP'
+                            : 'Mobile'
+                          : isId
+                          ? 'Laptop/PC'
+                          : 'Desktop',
+                      value: x.uniq,
+                    }))}
+                  />
+                </Accordion>
+              </>
+            )}
+
+            {!empty && (
+              <>
+                <Accordion title={isId ? 'Ringkasan Turnamen' : 'Tournament Overview'} icon={Trophy}>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { label: isId ? 'Turnamen' : 'Tournaments', value: tournaments.length },
+                      { label: isId ? 'Pemain Unik' : 'Unique Players', value: stats.players.length },
+                      { label: isId ? 'Match Selesai' : 'Matches Played', value: stats.totalMatches },
+                      {
+                        label: isId ? 'Rata-rata Pemain' : 'Avg Players',
+                        value: stats.avgPlayers.toFixed(1),
+                      },
+                    ].map((c) => (
+                      <div
+                        key={c.label}
+                        className="rounded-2xl bg-[var(--bg-surface-soft)] p-2.5 text-center"
+                      >
+                        <p className="font-display text-lg font-extrabold text-[var(--primary)]">
+                          {c.value}
+                        </p>
+                        <p className="text-[10px] text-[var(--text-muted)]">{c.label}</p>
+                      </div>
+                    ))}
+                  </div>
+                </Accordion>
+                <Accordion title={isId ? 'Hari Paling Ramai' : 'Busiest Days'} icon={Calendar}>
+                  <Bars items={stats.days.map((v, i) => ({ label: DAYS[i], value: v }))} />
+                </Accordion>
+                <Accordion title={isId ? 'Jam Mulai Sesi' : 'Session Start Hours'} icon={Clock}>
+                  <Bars items={hourItems} />
+                </Accordion>
+                <Accordion
+                  title={isId ? 'Turnamen per Bulan' : 'Tournaments per Month'}
+                  icon={BarChart3}
+                >
+                  <Bars items={monthItems} />
+                </Accordion>
+                <Accordion title={isId ? 'Format Terpopuler' : 'Popular Formats'} icon={Trophy}>
+                  <Bars items={formatItems} />
+                </Accordion>
+              </>
+            )}
           </>
         )}
 

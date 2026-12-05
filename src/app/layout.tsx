@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { AppProvider } from '@/context/AppContext';
 import PwaRegistrar from '@/components/PwaRegistrar';
+import VisitTracker from '@/components/VisitTracker';
 
 export const viewport: Viewport = {
   themeColor: '#6B1D26',
@@ -45,6 +46,7 @@ export default function RootLayout({
       </head>
       <body className="antialiased">
         <PwaRegistrar />
+        <VisitTracker />
         <AppProvider>{children}</AppProvider>
       </body>
     </html>
