@@ -29,7 +29,6 @@ export async function GET() {
   try {
     await ensureSchema();
     const sql = getSqlClient();
-    const tz = 'Asia/Jakarta';
     const [tot] = await sql`
       SELECT COUNT(*)::int AS views,
         COUNT(DISTINCT visitor_id)::int AS uniq,
@@ -41,10 +40,10 @@ export async function GET() {
         MIN(ts) AS since
       FROM site_visits`;
     const daily = await sql`
-      SELECT to_char((ts AT TIME ZONE ${tz})::date, 'MM-DD') AS d,
-        COUNT(*)::int AS views, COUNT(DISTINCT visitor_id)::int AS uniq
-      FROM site_visits WHERE ts > NOW() - INTERVAL '14 days'
-      GROUP BY (ts AT TIME ZONE ${tz})::date ORDER BY (ts AT TIME ZONE ${tz})::date`;
+      SELECT to_char(day, 'MM-DD') AS d, COUNT(*)::int AS views, COUNT(DISTINCT visitor_id)::int AS uniq
+      FROM (SELECT visitor_id, (ts AT TIME ZONE 'Asia/Jakarta')::date AS day
+            FROM site_visits WHERE ts > NOW() - INTERVAL '14 days') x
+      GROUP BY day ORDER BY day`;
     const pages = await sql`
       SELECT path, COUNT(*)::int AS views FROM site_visits
       GROUP BY path ORDER BY views DESC LIMIT 8`;
@@ -52,8 +51,9 @@ export async function GET() {
       SELECT device, COUNT(DISTINCT visitor_id)::int AS uniq FROM site_visits GROUP BY device`;
     const returning = await sql`
       SELECT COUNT(*)::int AS n FROM (
-        SELECT visitor_id FROM site_visits GROUP BY visitor_id
-        HAVING COUNT(DISTINCT (ts AT TIME ZONE ${tz})::date) > 1) x`;
+        SELECT visitor_id FROM (
+          SELECT visitor_id, (ts AT TIME ZONE 'Asia/Jakarta')::date AS day FROM site_visits) y
+        GROUP BY visitor_id HAVING COUNT(DISTINCT day) > 1) x`;
     return NextResponse.json(
       { configured: true, totals: tot, daily, pages, devices, returning: returning[0]?.n ?? 0 },
       { headers: { 'Cache-Control': 'no-store' } }
