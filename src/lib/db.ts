@@ -1,0 +1,222 @@
+import { neon } from '@neondatabase/serverless';
+import { advanceKnockoutWinners } from '@/lib/matchmaker';
+import { Match, Tournament } from '@/types/tournament';
+
+function getDatabaseUrl(): string | undefined {
+  return (
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.NEON_DATABASE_URL
+  );
+}
+
+export function isDbConfigured(): boolean {
+  return Boolean(getDatabaseUrl());
+}
+
+const globalForCache = globalThis as unknown as {
+  __mcpadelShortCache?: Map<string, Tournament>;
+};
+
+function getWarmCache(): Map<string, Tournament> {
+  if (!globalForCache.__mcpadelShortCache) {
+    globalForCache.__mcpadelShortCache = new Map<string, Tournament>();
+  }
+  return globalForCache.__mcpadelShortCache;
+}
+
+/** Store a tournament snapshot in warm server memory when Postgres is not configured. */
+export function setWarmCacheTournament(tournament: Tournament): void {
+  getWarmCache().set(tournament.id, tournament);
+}
+
+/** Retrieve a tournament snapshot from warm server memory. */
+export function getWarmCacheTournament(id: string): Tournament | null {
+  return getWarmCache().get(id) || null;
+}
+
+/** List all tournament snapshots stored in warm server memory. */
+export function listWarmCacheTournaments(): Tournament[] {
+  return Array.from(getWarmCache().values());
+}
+
+/** Remove a tournament snapshot from warm server memory. */
+export function deleteWarmCacheTournament(id: string): void {
+  getWarmCache().delete(id);
+}
+
+function getSql() {
+  const url = getDatabaseUrl();
+  if (!url) {
+    throw new Error('DATABASE_URL is not configured');
+  }
+  return neon(url);
+}
+
+let schemaReady = false;
+
+export async function ensureSchema(): Promise<void> {
+  if (schemaReady) return;
+  const sql = getSql();
+  await sql`
+    CREATE TABLE IF NOT EXISTS tournaments (
+      id TEXT PRIMARY KEY,
+      data JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  schemaReady = true;
+}
+
+export async function dbListTournaments(): Promise<Tournament[]> {
+  await ensureSchema();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT data FROM tournaments
+    ORDER BY updated_at DESC
+  `;
+  return rows.map((r) => r.data as Tournament);
+}
+
+export async function dbGetTournament(id: string): Promise<Tournament | null> {
+  await ensureSchema();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT data FROM tournaments
+    WHERE id = ${id}
+    LIMIT 1
+  `;
+  if (rows.length === 0) return null;
+  return rows[0].data as Tournament;
+}
+
+export async function dbUpsertTournament(tournament: Tournament): Promise<void> {
+  await ensureSchema();
+  const sql = getSql();
+  const payload = JSON.stringify(tournament);
+  await sql`
+    INSERT INTO tournaments (id, data, updated_at)
+    VALUES (${tournament.id}, ${payload}::jsonb, NOW())
+    ON CONFLICT (id)
+    DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()
+  `;
+}
+
+export async function dbDeleteTournament(id: string): Promise<void> {
+  await ensureSchema();
+  const sql = getSql();
+  await sql`DELETE FROM tournaments WHERE id = ${id}`;
+}
+
+export interface LogItem {
+  id: string;
+  timestamp: string;
+  message: string;
+}
+
+export type PatchMatchResult =
+  | { status: 'ok'; tournament: Tournament }
+  | { status: 'not_found' }
+  | { status: 'locked' };
+
+/** Fallback per-match atomic update in warm server memory when Postgres is not configured. */
+export function patchWarmCacheTournamentMatch(
+  id: string,
+  roundNumber: number,
+  updatedMatch: Match,
+  logEntry?: LogItem
+): PatchMatchResult {
+  const existing = getWarmCacheTournament(id);
+  if (!existing) return { status: 'not_found' };
+  if (existing.status === 'finished') return { status: 'locked' };
+
+  let nextRounds = existing.rounds.map((r) =>
+    r.number === roundNumber
+      ? {
+          ...r,
+          matches: r.matches.map((m) => (m.id === updatedMatch.id ? updatedMatch : m)),
+        }
+      : r
+  );
+  if (existing.format === 'knockout' || existing.format === 'group_stage') {
+    nextRounds = advanceKnockoutWinners(nextRounds);
+  }
+  const updated: Tournament = {
+    ...existing,
+    rounds: nextRounds,
+    updatedAt: new Date().toISOString(),
+    logs: logEntry ? [logEntry, ...existing.logs] : existing.logs,
+  };
+  setWarmCacheTournament(updated);
+  return { status: 'ok', tournament: updated };
+}
+
+/** Atomically update a single match score inside PostgreSQL JSONB so concurrent court updates never overwrite each other. */
+export async function dbPatchTournamentMatch(
+  id: string,
+  roundNumber: number,
+  updatedMatch: Match,
+  logEntry?: LogItem
+): Promise<PatchMatchResult> {
+  await ensureSchema();
+  const sql = getSql();
+  const matchJson = JSON.stringify(updatedMatch);
+  const now = new Date().toISOString();
+  const logArrayJson = JSON.stringify(logEntry ? [logEntry] : []);
+  const hasLog = Boolean(logEntry);
+
+  const rows = await sql`
+    UPDATE tournaments
+    SET data = jsonb_set(
+      jsonb_set(
+        jsonb_set(
+          data,
+          '{rounds}',
+          (
+            SELECT jsonb_agg(
+              CASE
+                WHEN (r->>'number')::int = ${roundNumber} THEN
+                  jsonb_set(
+                    r,
+                    '{matches}',
+                    (
+                      SELECT jsonb_agg(
+                        CASE WHEN m->>'id' = ${updatedMatch.id} THEN ${matchJson}::jsonb ELSE m END
+                      )
+                      FROM jsonb_array_elements(r->'matches') m
+                    )
+                  )
+                ELSE r
+              END
+            )
+            FROM jsonb_array_elements(data->'rounds') r
+          )
+        ),
+        '{updatedAt}',
+        to_jsonb(${now}::text)
+      ),
+      '{logs}',
+      CASE
+        WHEN ${hasLog} THEN (${logArrayJson}::jsonb || COALESCE(data->'logs', '[]'::jsonb))
+        ELSE COALESCE(data->'logs', '[]'::jsonb)
+      END
+    ),
+    updated_at = NOW()
+    WHERE id = ${id} AND COALESCE(data->>'status', 'active') <> 'finished'
+    RETURNING data
+  `;
+
+  if (rows.length === 0) {
+    const existing = await dbGetTournament(id);
+    if (!existing) return { status: 'not_found' };
+    return { status: 'locked' };
+  }
+
+  let updated = rows[0].data as Tournament;
+  if (updated.format === 'knockout' || updated.format === 'group_stage') {
+    const advancedRounds = advanceKnockoutWinners(updated.rounds);
+    updated = { ...updated, rounds: advancedRounds };
+    await dbUpsertTournament(updated);
+  }
+  return { status: 'ok', tournament: updated };
+}

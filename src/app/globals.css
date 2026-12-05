@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+:root {
+  --bg-page: #F7F2E7;
+  --bg-surface: #FFFFFF;
+  --bg-surface-soft: #FDFBF7;
+  --bg-elevated: #F3E8D2;
+  --border-warm: #E6D9C2;
+  --border-strong: #D5C2A3;
+  --primary: #6B1D26;
+  --primary-hover: #4E1219;
+  --primary-soft: #F4E6E8;
+  --gold: #C9A461;
+  --gold-bright: #D8B87E;
+  --gold-soft: #F3E8D2;
+  --text-primary: #2A1215;
+  --text-secondary: #6E5A5C;
+  --text-muted: #9A8486;
+  --success: #1F7A4D;
+  --success-soft: #E5F5EC;
+  --warning: #B4690E;
+  --warning-soft: #FEF3DF;
+  --danger: #B42318;
+  --danger-soft: #FEECEB;
+}
+
+.dark {
+  --bg-page: #1A0D10;
+  --bg-surface: #281418;
+  --bg-surface-soft: #221014;
+  --bg-elevated: #361C21;
+  --border-warm: #46252B;
+  --border-strong: #5E333B;
+  --primary: #9E3340;
+  --primary-hover: #B84250;
+  --primary-soft: #3D1A20;
+  --gold: #D8B87E;
+  --gold-bright: #E5CAA0;
+  --gold-soft: #3B2D1B;
+  --text-primary: #F7F2E7;
+  --text-secondary: #D4BFC2;
+  --text-muted: #9E8387;
+  --success: #45B87B;
+  --success-soft: #143323;
+  --warning: #F2A84B;
+  --warning-soft: #38260E;
+  --danger: #F06A62;
+  --danger-soft: #3B1615;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+select.mc-select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-image: none;
+}
+
+select.mc-select::-ms-expand {
+  display: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  min-height: 100dvh;
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+.font-display {
+  font-family: 'Outfit', system-ui, sans-serif;
+}
+
+.font-script {
+  font-family: 'Caveat', cursive;
+}
+
+/* Subtle court-net lattice texture inspired by MC Padel logo.jpeg */
+.mc-net-pattern {
+  background-image:
+    linear-gradient(45deg, rgba(201, 164, 97, 0.08) 1px, transparent 1px),
+    linear-gradient(-45deg, rgba(201, 164, 97, 0.08) 1px, transparent 1px);
+  background-size: 26px 26px;
+}
+
+/* Hide scrollbars while keeping horizontal scroll smooth */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes mc-pop {
+  0% { transform: scale(0.95); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.animate-mc-pop {
+  animation: mc-pop 0.18s ease-out forwards;
+}
