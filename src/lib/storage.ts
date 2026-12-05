@@ -9,6 +9,7 @@ import {
 } from '@/types/tournament';
 
 const TOURNAMENTS_KEY = 'mcpadel_tournaments_v1';
+const PENDING_DELETES_KEY = 'mcpadel_pending_deletes_v1';
 const SETTINGS_KEY = 'mcpadel_settings_v1';
 const PROFILE_KEY = 'mcpadel_profile_v1';
 const AUTH_KEY = 'mcpadel_auth_v1';
@@ -302,5 +303,24 @@ export function decodeCompactLiveLink(encoded: string): Tournament | null {
     };
   } catch {
     return null;
+  }
+}
+
+export function loadPendingDeletes(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem(PENDING_DELETES_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function savePendingDeletes(ids: string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(PENDING_DELETES_KEY, JSON.stringify(Array.from(new Set(ids))));
+  } catch {
+    // ignore
   }
 }

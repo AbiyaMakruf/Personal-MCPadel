@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  dbListDeletedIds,
   dbListTournaments,
   dbUpsertTournament,
   isDbConfigured,
@@ -16,8 +17,14 @@ export async function GET() {
     });
   }
   try {
-    const tournaments = await dbListTournaments();
-    return NextResponse.json({ configured: true, tournaments });
+    const [tournaments, deletedIds] = await Promise.all([
+      dbListTournaments(),
+      dbListDeletedIds(),
+    ]);
+    return NextResponse.json(
+      { configured: true, tournaments, deletedIds },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (err) {
     console.error('GET /api/tournaments error:', err);
     return NextResponse.json(
@@ -43,7 +50,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ configured: false, saved: true, fallback: 'memory' });
   }
   try {
-    await dbUpsertTournament(body.tournament);
+    const saved = await dbUpsertTournament(body.tournament);
+    if (!saved) return NextResponse.json({ configured: true, saved: false, deleted: true });
     return NextResponse.json({ configured: true, saved: true });
   } catch (err) {
     console.error('POST /api/tournaments error:', err);

@@ -7,10 +7,12 @@ import {
   DEFAULT_SETTINGS,
   generateShortCode,
   loadAuth,
+  loadPendingDeletes,
   loadProfile,
   loadSettings,
   loadTournaments,
   saveAuth,
+  savePendingDeletes,
   saveProfile,
   saveSettings,
   saveTournaments,
@@ -71,10 +73,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           dbConnectedRef.current = true;
           setDbConnected(true);
           if (Array.isArray(data.tournaments)) {
+            const deleted = new Set<string>([
+              ...(Array.isArray(data.deletedIds) ? (data.deletedIds as string[]) : []),
+              ...loadPendingDeletes(),
+            ]);
             setTournaments((prev) => {
               const serverIds = new Set(data.tournaments.map((t: Tournament) => t.id));
-              const localOnly = prev.filter((t) => !serverIds.has(t.id));
-              // Sync any locally created tournaments that weren't on server yet
+              // Drop anything deleted elsewhere (tombstones) so stale devices converge
+              const localOnly = prev.filter((t) => !serverIds.has(t.id) && !deleted.has(t.id));
               for (const lt of localOnly) {
                 fetch('/api/tournaments', {
                   method: 'POST',
@@ -82,12 +88,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                   body: JSON.stringify({ tournament: lt }),
                 }).catch(() => {});
               }
-              const merged = [...localOnly, ...data.tournaments];
+              const merged = [
+                ...localOnly,
+                ...data.tournaments.filter((t: Tournament) => !deleted.has(t.id)),
+              ];
               saveTournaments(merged);
               return merged;
             });
           }
         }
+        // Retry deletes that previously failed (offline / interrupted)
+        loadPendingDeletes().forEach((id) => syncDelete(id));
       })
       .catch(() => {
         // Fallback silently to localStorage
@@ -136,9 +147,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const syncDelete = (id: string) => {
-    fetch(`/api/tournaments/${id}`, {
-      method: 'DELETE',
-    }).catch(() => {});
+    // Track as pending until the server confirms, so failed deletes are retried
+    savePendingDeletes([...loadPendingDeletes(), id]);
+    fetch(`/api/tournaments/${id}`, { method: 'DELETE', keepalive: true })
+      .then((res) => {
+        if (res.ok) savePendingDeletes(loadPendingDeletes().filter((x) => x !== id));
+      })
+      .catch(() => {});
   };
 
   const addTournament = (t: Tournament) => {

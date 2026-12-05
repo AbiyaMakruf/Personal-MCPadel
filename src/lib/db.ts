@@ -65,7 +65,28 @@ export async function ensureSchema(): Promise<void> {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS deleted_tournaments (
+      id TEXT PRIMARY KEY,
+      deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
   schemaReady = true;
+}
+
+/** IDs of tournaments deleted on the server (tombstones) so stale devices cannot resurrect them. */
+export async function dbListDeletedIds(): Promise<string[]> {
+  await ensureSchema();
+  const sql = getSql();
+  const rows = await sql`SELECT id FROM deleted_tournaments`;
+  return rows.map((r) => r.id as string);
+}
+
+export async function dbIsDeleted(id: string): Promise<boolean> {
+  await ensureSchema();
+  const sql = getSql();
+  const rows = await sql`SELECT 1 FROM deleted_tournaments WHERE id = ${id} LIMIT 1`;
+  return rows.length > 0;
 }
 
 export async function dbListTournaments(): Promise<Tournament[]> {
@@ -90,9 +111,11 @@ export async function dbGetTournament(id: string): Promise<Tournament | null> {
   return rows[0].data as Tournament;
 }
 
-export async function dbUpsertTournament(tournament: Tournament): Promise<void> {
+/** Returns false (and writes nothing) when the tournament was deleted (tombstoned). */
+export async function dbUpsertTournament(tournament: Tournament): Promise<boolean> {
   await ensureSchema();
   const sql = getSql();
+  if (await dbIsDeleted(tournament.id)) return false;
   const payload = JSON.stringify(tournament);
   await sql`
     INSERT INTO tournaments (id, data, updated_at)
@@ -100,12 +123,14 @@ export async function dbUpsertTournament(tournament: Tournament): Promise<void> 
     ON CONFLICT (id)
     DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()
   `;
+  return true;
 }
 
 export async function dbDeleteTournament(id: string): Promise<void> {
   await ensureSchema();
   const sql = getSql();
   await sql`DELETE FROM tournaments WHERE id = ${id}`;
+  await sql`INSERT INTO deleted_tournaments (id) VALUES (${id}) ON CONFLICT (id) DO NOTHING`;
 }
 
 export interface LogItem {

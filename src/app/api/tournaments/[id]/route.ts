@@ -57,7 +57,8 @@ export async function PUT(
     return NextResponse.json({ configured: false, saved: true, fallback: 'memory' });
   }
   try {
-    await dbUpsertTournament(body.tournament);
+    const saved = await dbUpsertTournament(body.tournament);
+    if (!saved) return NextResponse.json({ configured: true, saved: false, deleted: true });
     return NextResponse.json({ configured: true, saved: true });
   } catch (err) {
     console.error('PUT /api/tournaments/[id] error:', err);

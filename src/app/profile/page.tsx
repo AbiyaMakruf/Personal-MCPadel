@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Check, LogOut, User } from 'lucide-react';
+import Link from 'next/link';
+import { BarChart3, Check, ChevronRight, LogOut, User } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import { useApp } from '@/context/AppContext';
 
@@ -75,6 +76,27 @@ export default function ProfilePage() {
             </div>
           </div>
         </div>
+
+        <Link
+          href="/profile/stats"
+          onClick={() => haptic()}
+          className="flex items-center justify-between gap-3 rounded-3xl border border-[var(--gold)] bg-[var(--gold-soft)] p-4"
+        >
+          <span className="flex items-center gap-3 min-w-0">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--primary)] text-[#F7F2E7]">
+              <BarChart3 className="h-5 w-5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-extrabold text-[var(--primary)]">
+                {isId ? 'Statistik' : 'Statistics'}
+              </span>
+              <span className="block text-[11px] text-[var(--text-secondary)]">
+                {isId ? 'Website, pemain & lapangan' : 'Website, players & courts'}
+              </span>
+            </span>
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-[var(--primary)]" />
+        </Link>
 
         {/* Profile Form */}
         <div className="rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 space-y-3">
