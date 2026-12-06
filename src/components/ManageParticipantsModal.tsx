@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Plus, Trash2, Users, X } from 'lucide-react';
+import { Check, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
 import { AttendanceStatus, Participant, Tournament } from '@/types/tournament';
-import { uid } from '@/lib/matchmaker';
+import { getFormatDef, uid } from '@/lib/matchmaker';
 import { useApp } from '@/context/AppContext';
 
 interface ManageParticipantsModalProps {
@@ -24,13 +24,24 @@ export default function ManageParticipantsModal({
   const [courts, setCourts] = useState<string[]>(tournament.courts);
   const [newPlayerName, setNewPlayerName] = useState('');
   const [newCourtName, setNewCourtName] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   let lastScoredIdx = -1;
+  const scoredPlayerIds = new Set<string>();
   tournament.rounds.forEach((r, idx) => {
     if (r.matches.some((m) => m.finished || m.scoreA > 0 || m.scoreB > 0)) {
       lastScoredIdx = idx;
+      r.matches.forEach((m) => {
+        if (m.finished || m.scoreA > 0 || m.scoreB > 0) {
+          [...m.sideA, ...m.sideB].forEach((id) => scoredPlayerIds.add(id));
+        }
+      });
     }
   });
+  const formatDef = getFormatDef(tournament.format);
+  const minRequiredPlayers = formatDef.minParticipants;
   const scoredRoundsCount = lastScoredIdx + 1;
   const nextRoundNum = scoredRoundsCount + 1;
   const initialInactiveIds = new Set(
@@ -51,6 +62,26 @@ export default function ManageParticipantsModal({
     };
     setParticipants([...participants, added]);
     setNewPlayerName('');
+  };
+
+  const saveEditName = (id: string) => {
+    const trimmed = editingName.trim();
+    if (!trimmed) return;
+    haptic();
+    setParticipants(participants.map((p) => (p.id === id ? { ...p, name: trimmed } : p)));
+    setEditingId(null);
+    setEditingName('');
+  };
+
+  const deleteParticipant = (id: string) => {
+    if (participants.length <= minRequiredPlayers) return;
+    haptic();
+    setParticipants(participants.filter((p) => p.id !== id));
+    setConfirmDeleteId(null);
+    if (editingId === id) {
+      setEditingId(null);
+      setEditingName('');
+    }
   };
 
   const setAttendance = (id: string, attendance: AttendanceStatus) => {
@@ -176,15 +207,88 @@ export default function ManageParticipantsModal({
                       className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] px-3 py-2.5 space-y-2"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <p className="text-sm font-bold truncate">{p.name}</p>
-                            {isLateArrival && p.attendance !== 'inactive' && (
-                              <span className="rounded-full bg-[var(--gold-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--primary)]">
-                                {isId ? 'Masuk' : 'Join'} R#{p.joinedAtRound || nextRoundNum}
-                              </span>
-                            )}
-                          </div>
+                        <div className="min-w-0 flex-1">
+                          {editingId === p.id ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={editingName}
+                                onChange={(e) => setEditingName(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') saveEditName(p.id);
+                                  if (e.key === 'Escape') {
+                                    setEditingId(null);
+                                    setEditingName('');
+                                  }
+                                }}
+                                autoFocus
+                                className="min-w-0 flex-1 rounded-lg border border-[var(--primary)] bg-[var(--bg-surface)] px-2.5 py-1 text-sm font-bold outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => saveEditName(p.id)}
+                                aria-label={isId ? 'Simpan nama' : 'Save name'}
+                                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--success)] text-white"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingId(null);
+                                  setEditingName('');
+                                }}
+                                aria-label={isId ? 'Batal edit nama' : 'Cancel edit'}
+                                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              <p className="text-sm font-bold truncate">{p.name}</p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  haptic();
+                                  setConfirmDeleteId(null);
+                                  setEditingId(p.id);
+                                  setEditingName(p.name);
+                                }}
+                                aria-label={isId ? `Ubah nama ${p.name}` : `Edit ${p.name}`}
+                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--primary)]"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={participants.length <= minRequiredPlayers}
+                                onClick={() => {
+                                  haptic();
+                                  setEditingId(null);
+                                  setConfirmDeleteId(confirmDeleteId === p.id ? null : p.id);
+                                }}
+                                aria-label={isId ? `Hapus ${p.name}` : `Delete ${p.name}`}
+                                title={
+                                  participants.length <= minRequiredPlayers
+                                    ? isId
+                                      ? `Minimal ${minRequiredPlayers} peserta`
+                                      : `Minimum ${minRequiredPlayers} participants`
+                                    : isId
+                                    ? `Hapus ${p.name}`
+                                    : `Delete ${p.name}`
+                                }
+                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--danger)] hover:bg-[var(--danger-soft)] disabled:opacity-30 disabled:pointer-events-none"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                              {isLateArrival && p.attendance !== 'inactive' && (
+                                <span className="rounded-full bg-[var(--gold-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--primary)]">
+                                  {isId ? 'Masuk' : 'Join'} R#{p.joinedAtRound || nextRoundNum}
+                                </span>
+                              )}
+                            </div>
+                          )}
                           <p className="text-[11px] text-[var(--text-muted)]">
                             Status:{' '}
                             <span className="font-semibold">
@@ -252,6 +356,36 @@ export default function ManageParticipantsModal({
                           ))}
                         </div>
                       </div>
+
+                      {confirmDeleteId === p.id && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] px-2.5 py-2 text-[11px]">
+                          <span className="font-semibold text-[var(--danger)]">
+                            {scoredPlayerIds.has(p.id)
+                              ? isId
+                                ? `${p.name} sudah punya skor. Hapus permanen?`
+                                : `${p.name} has scored matches. Delete permanently?`
+                              : isId
+                              ? `Hapus ${p.name}?`
+                              : `Delete ${p.name}?`}
+                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="rounded-lg border border-[var(--border-warm)] bg-[var(--bg-surface)] px-2 py-1 font-bold text-[var(--text-primary)]"
+                            >
+                              {isId ? 'Batal' : 'Cancel'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteParticipant(p.id)}
+                              className="rounded-lg bg-[var(--danger)] px-2 py-1 font-bold text-white"
+                            >
+                              {isId ? 'Ya, Hapus' : 'Yes, Delete'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       {isLateArrival &&
                         (p.attendance === 'active' || p.attendance === 'late') && (

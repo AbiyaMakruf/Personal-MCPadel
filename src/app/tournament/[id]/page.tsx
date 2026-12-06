@@ -2,6 +2,7 @@
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { upload } from '@vercel/blob/client';
 import {
   Activity,
   AlertTriangle,
@@ -27,6 +28,7 @@ import {
   Layers,
   LayoutList,
   ListChecks,
+  Loader2,
   Lock,
   MoreVertical,
   Plus,
@@ -68,38 +70,7 @@ import {
   reshuffleRoundSmart,
   uid,
 } from '@/lib/matchmaker';
-import { LeaderboardEntry, Match, Round, Tournament } from '@/types/tournament';
-
-async function compressImageFile(file: File): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Failed to read image'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image'));
-      img.onload = () => {
-        const maxDim = 1280;
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return resolve(file);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob(
-          (blob) => {
-            if (blob) resolve(blob);
-            else resolve(file);
-          },
-          'image/jpeg',
-          0.82
-        );
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
-}
+import { LeaderboardEntry, Match, Round, TiebreakingRule, Tournament } from '@/types/tournament';
 
 function TournamentDetailContent() {
   const params = useParams<{ id: string }>();
@@ -217,6 +188,7 @@ function TournamentDetailContent() {
   const [customRoundsCount, setCustomRoundsCount] = useState(2);
   const [showEditDetails, setShowEditDetails] = useState(false);
   const [editName, setEditName] = useState('');
+  const [editTiebreaker, setEditTiebreaker] = useState<TiebreakingRule>('allow_tied');
   const [customizeRoundId, setCustomizeRoundId] = useState<string | null>(null);
   const [selectedAnalysisEntry, setSelectedAnalysisEntry] = useState<LeaderboardEntry | null>(
     null
@@ -228,6 +200,12 @@ function TournamentDetailContent() {
     null
   );
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{
+    current: number;
+    total: number;
+    overallPercent: number;
+    fileName: string;
+  } | null>(null);
   const [uploadError, setUploadError] = useState('');
   const [roundWarning, setRoundWarning] = useState('');
 
@@ -235,6 +213,34 @@ function TournamentDetailContent() {
     if (!tournament) return [];
     return computeLeaderboard(tournament);
   }, [tournament]);
+
+  // Auto-poll server every 8s when operating as a remote Co-Admin so concurrent courts stay synced
+  useEffect(() => {
+    if (!hydrated || localTournament || !remoteChecked || !isCoAdminSession) return;
+    const poll = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (activeMatch || showManage || customizeRoundId) return;
+      fetch(`/api/tournaments/${params.id}`, { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.tournament) {
+            setRemoteTournament(data.tournament);
+          }
+        })
+        .catch(() => {});
+    };
+    const timer = setInterval(poll, 8000);
+    return () => clearInterval(timer);
+  }, [
+    hydrated,
+    params.id,
+    localTournament,
+    remoteChecked,
+    isCoAdminSession,
+    activeMatch,
+    showManage,
+    customizeRoundId,
+  ]);
 
   if (!hydrated || (!localTournament && !remoteChecked)) {
     return (
@@ -306,33 +312,6 @@ function TournamentDetailContent() {
     timestamp: new Date().toISOString(),
     message,
   });
-
-  // Auto-poll server every 8s when operating as a remote Co-Admin so concurrent courts stay synced
-  useEffect(() => {
-    if (localTournament || !remoteChecked || !isCoAdminSession) return;
-    const poll = () => {
-      if (document.visibilityState !== 'visible') return;
-      if (activeMatch || showManage || customizeRoundId) return;
-      fetch(`/api/tournaments/${params.id}`, { cache: 'no-store' })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (data?.tournament) {
-            setRemoteTournament(data.tournament);
-          }
-        })
-        .catch(() => {});
-    };
-    const timer = setInterval(poll, 8000);
-    return () => clearInterval(timer);
-  }, [
-    params.id,
-    localTournament,
-    remoteChecked,
-    isCoAdminSession,
-    activeMatch,
-    showManage,
-    customizeRoundId,
-  ]);
 
   const handleSaveMatch = (roundNumber: number, updatedMatch: Match) => {
     if (isFinished) return;
@@ -609,29 +588,52 @@ function TournamentDetailContent() {
     e.target.value = '';
     if (files.length === 0) return;
 
+    const safeTournamentId =
+      tournament.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) || 'general';
+
     setUploadError('');
     setUploadingPhotos(true);
+    setUploadProgress({
+      current: 1,
+      total: files.length,
+      overallPercent: 0,
+      fileName: files[0].name,
+    });
+
     try {
       const uploadedUrls: string[] = [];
-      for (const file of files) {
-        const compressedBlob = await compressImageFile(file);
-        const formData = new FormData();
-        formData.append('file', compressedBlob, `${Date.now()}.jpg`);
-        formData.append('tournamentId', tournament.id);
-        formData.append('lang', isId ? 'id' : 'en');
+      for (let idx = 0; idx < files.length; idx++) {
+        const file = files[idx];
+        const extMatch = file.name.match(/\.([a-zA-Z0-9]{2,5})$/);
+        const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
+        const baseName = file.name
+          .replace(/\.[^.]+$/, '')
+          .replace(/[^a-zA-Z0-9_-]/g, '-')
+          .slice(0, 32) || 'photo';
+        const pathname = `tournaments/${safeTournamentId}/${Date.now()}-${baseName}.${ext}`;
 
-        const res = await fetch('/api/upload', {
-          method: 'POST',
-          body: formData,
+        setUploadProgress({
+          current: idx + 1,
+          total: files.length,
+          overallPercent: Math.round((idx / files.length) * 100),
+          fileName: file.name,
         });
-        const data = await res.json();
-        if (!res.ok || !data?.url) {
-          throw new Error(
-            data?.error ||
-              (isId ? 'Gagal mengunggah foto ke object storage.' : 'Failed to upload photo to object storage.')
-          );
-        }
-        uploadedUrls.push(String(data.url));
+
+        const blob = await upload(pathname, file, {
+          access: 'public',
+          handleUploadUrl: '/api/upload/client',
+          onUploadProgress: (evt) => {
+            const filePct = Math.max(0, Math.min(100, evt.percentage || 0));
+            const overall = Math.round(((idx + filePct / 100) / files.length) * 100);
+            setUploadProgress({
+              current: idx + 1,
+              total: files.length,
+              overallPercent: overall,
+              fileName: file.name,
+            });
+          },
+        });
+        uploadedUrls.push(String(blob.url));
       }
 
       if (uploadedUrls.length > 0) {
@@ -654,7 +656,40 @@ function TournamentDetailContent() {
       );
     } finally {
       setUploadingPhotos(false);
+      setUploadProgress(null);
     }
+  };
+
+  const handleChangeTiebreakingRule = (rule: TiebreakingRule) => {
+    if (tournament.settings.tiebreakingRule === rule) return;
+    haptic();
+    const label =
+      rule === 'allow_tied'
+        ? isId
+          ? 'Peringkat seri sama'
+          : 'Allow tied ranks'
+        : rule === 'skip_after_tied'
+        ? isId
+          ? 'Lompati setelah seri'
+          : 'Skip after tied'
+        : isId
+        ? 'Tanpa seri (H2H)'
+        : 'No tied ranks';
+    updateTournament(tournament.id, (prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        tiebreakingRule: rule,
+      },
+      logs: [
+        appendLog(
+          isId
+            ? `Aturan seri diubah ke: ${label}.`
+            : `Tiebreaking rule changed to: ${label}.`
+        ),
+        ...prev.logs,
+      ],
+    }));
   };
 
   const renderWinnerBoxClass = (isWinner: boolean) => {
@@ -944,6 +979,7 @@ function TournamentDetailContent() {
       icon: Edit3,
       action: () => {
         setEditName(tournament.name);
+        setEditTiebreaker(tournament.settings.tiebreakingRule);
         setShowEditDetails(true);
       },
     },
@@ -1432,6 +1468,23 @@ function TournamentDetailContent() {
                 })}
               </div>
 
+              <SelectField
+                value={tournament.settings.tiebreakingRule}
+                onChange={(e) => handleChangeTiebreakingRule(e.target.value as TiebreakingRule)}
+                aria-label={isId ? 'Aturan seri klasemen' : 'Leaderboard tiebreaking rule'}
+                className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] px-2.5 py-1.5 pr-7 text-[11px] font-bold text-[var(--text-primary)] outline-none shadow-xs"
+              >
+                <option value="allow_tied">
+                  {isId ? 'Seri sama (1,2,2,3)' : 'Allow tied (1,2,2,3)'}
+                </option>
+                <option value="skip_after_tied">
+                  {isId ? 'Lompati seri (1,2,2,4)' : 'Skip tied (1,2,2,4)'}
+                </option>
+                <option value="no_tied">
+                  {isId ? 'Tanpa seri (H2H)' : 'No tied (H2H)'}
+                </option>
+              </SelectField>
+
               {tournament.settings.hidePublicLeaderboard && (
                 <button
                   type="button"
@@ -1619,13 +1672,18 @@ function TournamentDetailContent() {
                     uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
                   }`}
                 >
-                  {uploadingPhotos
-                    ? isId
-                      ? 'Mengunggah...'
-                      : 'Uploading...'
-                    : isId
-                    ? '+ Tambah Foto'
-                    : '+ Add Photo'}
+                  {uploadingPhotos ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      {isId
+                        ? `Mengunggah ${uploadProgress ? `${uploadProgress.overallPercent}%` : '...'}`
+                        : `Uploading ${uploadProgress ? `${uploadProgress.overallPercent}%` : '...'}`}
+                    </span>
+                  ) : isId ? (
+                    '+ Tambah Foto'
+                  ) : (
+                    '+ Add Photo'
+                  )}
                   <input
                     type="file"
                     accept="image/*"
@@ -1636,6 +1694,25 @@ function TournamentDetailContent() {
                   />
                 </label>
               </div>
+              {uploadingPhotos && uploadProgress && (
+                <div className="rounded-2xl border border-[var(--gold)]/50 bg-[var(--bg-surface-soft)] p-3 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[var(--primary)]">
+                    <span className="flex items-center gap-1.5 truncate">
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                      {isId
+                        ? `Foto ${uploadProgress.current}/${uploadProgress.total}: ${uploadProgress.fileName}`
+                        : `Photo ${uploadProgress.current}/${uploadProgress.total}: ${uploadProgress.fileName}`}
+                    </span>
+                    <span className="shrink-0 font-extrabold">{uploadProgress.overallPercent}%</span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[var(--primary)] via-[var(--gold)] to-[var(--primary)] animate-pulse transition-all duration-200"
+                      style={{ width: `${Math.max(5, uploadProgress.overallPercent)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
               {uploadError && (
                 <p className="rounded-xl bg-[var(--danger-soft)] px-3 py-2 text-[11px] font-semibold text-[var(--danger)]">
                   {uploadError}
@@ -1810,6 +1887,7 @@ function TournamentDetailContent() {
               });
               const lockedRounds = prev.rounds.slice(0, lastScoredIdx + 1);
               const unscoredCount = Math.max(0, prev.rounds.length - lockedRounds.length);
+              const validIds = new Set(participants.map((p) => p.id));
               const nextBase = {
                 ...prev,
                 participants,
@@ -1819,7 +1897,10 @@ function TournamentDetailContent() {
               const regenerated =
                 unscoredCount > 0 && prev.format !== 'knockout' && prev.format !== 'group_stage'
                   ? generateRounds(nextBase, unscoredCount, lockedRounds)
-                  : prev.rounds.slice(lockedRounds.length);
+                  : prev.rounds.slice(lockedRounds.length).map((r) => ({
+                      ...r,
+                      restingIds: r.restingIds.filter((id) => validIds.has(id)),
+                    }));
               return {
                 ...nextBase,
                 rounds: [...lockedRounds, ...regenerated],
@@ -2101,19 +2182,51 @@ function TournamentDetailContent() {
         </div>
       )}
 
-      {/* Edit Name Modal */}
+      {/* Edit Name & Tiebreaker Modal */}
       {showEditDetails && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
           <div className="w-full max-w-sm rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 space-y-4 animate-mc-pop">
             <h3 className="font-display text-lg font-bold">
-              {isId ? 'Ubah Nama Turnamen' : 'Edit Tournament'}
+              {isId ? 'Ubah Detail Turnamen' : 'Edit Tournament'}
             </h3>
-            <input
-              type="text"
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] px-3.5 py-2.5 text-sm font-semibold outline-none"
-            />
+            <div className="space-y-3">
+              <div>
+                <label className="text-[11px] font-bold uppercase text-[var(--text-muted)]">
+                  {isId ? 'Nama Turnamen' : 'Tournament Name'}
+                </label>
+                <input
+                  type="text"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] px-3.5 py-2.5 text-sm font-semibold outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold uppercase text-[var(--text-muted)]">
+                  {isId ? 'Aturan Seri (Tiebreaker)' : 'Tiebreaking Rule'}
+                </label>
+                <SelectField
+                  wrapperClassName="mt-1"
+                  value={editTiebreaker}
+                  onChange={(e) => setEditTiebreaker(e.target.value as TiebreakingRule)}
+                  className="w-full rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] px-3 py-2.5 text-xs font-semibold outline-none"
+                >
+                  <option value="allow_tied">
+                    {isId ? 'Peringkat seri sama (1, 2, 2, 3...)' : 'Allow tied ranks (1, 2, 2, 3...)'}
+                  </option>
+                  <option value="skip_after_tied">
+                    {isId
+                      ? 'Lompati setelah seri (1, 2, 2, 4...)'
+                      : 'Skip after tied ranks (1, 2, 2, 4...)'}
+                  </option>
+                  <option value="no_tied">
+                    {isId
+                      ? 'Tanpa seri (H2H & selisih skor)'
+                      : 'No tied ranks (H2H & diff)'}
+                  </option>
+                </SelectField>
+              </div>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -2125,12 +2238,14 @@ function TournamentDetailContent() {
               <button
                 type="button"
                 onClick={() => {
-                  if (editName.trim()) {
-                    updateTournament(tournament.id, (prev) => ({
-                      ...prev,
-                      name: editName.trim(),
-                    }));
-                  }
+                  updateTournament(tournament.id, (prev) => ({
+                    ...prev,
+                    name: editName.trim() ? editName.trim() : prev.name,
+                    settings: {
+                      ...prev.settings,
+                      tiebreakingRule: editTiebreaker,
+                    },
+                  }));
                   setShowEditDetails(false);
                 }}
                 className="rounded-xl bg-[var(--primary)] py-2.5 text-xs font-bold text-[#F7F2E7]"
@@ -2230,14 +2345,19 @@ function TournamentDetailContent() {
                   uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
                 }`}
               >
-                <Camera className="h-4 w-4 text-[var(--primary)]" />
-                {uploadingPhotos
-                  ? isId
-                    ? 'Mengunggah ke Vercel Blob...'
-                    : 'Uploading to Vercel Blob...'
-                  : isId
-                  ? 'Unggah Foto Dokumentasi'
-                  : 'Upload Documentation Photos'}
+                {uploadingPhotos ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Loader2 className="h-4 w-4 animate-spin text-[var(--primary)]" />
+                    {isId
+                      ? `Mengunggah ${uploadProgress ? `${uploadProgress.overallPercent}%` : '...'}`
+                      : `Uploading ${uploadProgress ? `${uploadProgress.overallPercent}%` : '...'}`}
+                  </span>
+                ) : (
+                  <>
+                    <Camera className="h-4 w-4 text-[var(--primary)]" />
+                    {isId ? 'Unggah Foto Dokumentasi' : 'Upload Documentation Photos'}
+                  </>
+                )}
                 <input
                   type="file"
                   accept="image/*"
@@ -2247,6 +2367,26 @@ function TournamentDetailContent() {
                   className="hidden"
                 />
               </label>
+
+              {uploadingPhotos && uploadProgress && (
+                <div className="rounded-xl border border-[var(--gold)]/50 bg-[var(--bg-surface)] p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[var(--primary)]">
+                    <span className="flex items-center gap-1.5 truncate">
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                      {isId
+                        ? `Foto ${uploadProgress.current}/${uploadProgress.total}: ${uploadProgress.fileName}`
+                        : `Photo ${uploadProgress.current}/${uploadProgress.total}: ${uploadProgress.fileName}`}
+                    </span>
+                    <span className="shrink-0 font-extrabold">{uploadProgress.overallPercent}%</span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[var(--primary)] via-[var(--gold)] to-[var(--primary)] animate-pulse transition-all duration-200"
+                      style={{ width: `${Math.max(5, uploadProgress.overallPercent)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
 
               {uploadError && (
                 <p className="rounded-xl bg-[var(--danger-soft)] px-3 py-2 text-[11px] font-semibold text-[var(--danger)]">

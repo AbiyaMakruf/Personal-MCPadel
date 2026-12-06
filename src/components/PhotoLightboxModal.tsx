@@ -44,6 +44,17 @@ export default function PhotoLightboxModal({
 
   if (!currentSrc) return null;
 
+  const getExtension = (mime: string, url: string): string => {
+    if (mime.includes('png')) return 'png';
+    if (mime.includes('webp')) return 'webp';
+    if (mime.includes('gif')) return 'gif';
+    if (mime.includes('heic')) return 'heic';
+    if (mime.includes('heif')) return 'heif';
+    if (mime.includes('jpeg') || mime.includes('jpg')) return 'jpg';
+    const match = url.split('?')[0].match(/\.([a-zA-Z0-9]{2,5})$/);
+    return match ? match[1].toLowerCase() : 'jpg';
+  };
+
   const handleDownload = async () => {
     haptic();
     const safeSlug =
@@ -51,14 +62,15 @@ export default function PhotoLightboxModal({
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '') || 'mc-padel';
-    const filename = `${safeSlug}-${isId ? 'foto' : 'photo'}-${safeIdx + 1}.jpg`;
 
     setDownloading(true);
     try {
       if (currentSrc.startsWith('data:')) {
+        const mime = currentSrc.slice(5, currentSrc.indexOf(';'));
+        const ext = getExtension(mime, currentSrc);
         const a = document.createElement('a');
         a.href = currentSrc;
-        a.download = filename;
+        a.download = `${safeSlug}-${isId ? 'foto' : 'photo'}-${safeIdx + 1}.${ext}`;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -68,10 +80,11 @@ export default function PhotoLightboxModal({
       const res = await fetch(currentSrc);
       if (!res.ok) throw new Error('Download failed');
       const blob = await res.blob();
+      const ext = getExtension(blob.type || '', currentSrc);
       const objUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = objUrl;
-      a.download = filename;
+      a.download = `${safeSlug}-${isId ? 'foto' : 'photo'}-${safeIdx + 1}.${ext}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
