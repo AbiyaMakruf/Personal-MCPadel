@@ -65,6 +65,9 @@ export default function ProfilePage() {
 
   useEffect(() => {
     loadStorageStats();
+    const handlePullRefresh = () => loadStorageStats();
+    window.addEventListener('mcpadel:refresh', handlePullRefresh);
+    return () => window.removeEventListener('mcpadel:refresh', handlePullRefresh);
   }, []);
 
   useEffect(() => {

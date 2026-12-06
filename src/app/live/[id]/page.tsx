@@ -96,11 +96,16 @@ function LiveTournamentContent() {
         fetchLatestTournament(false);
       }
     };
+    const handlePullRefresh = () => {
+      fetchLatestTournament(true);
+    };
     document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('mcpadel:refresh', handlePullRefresh);
 
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('mcpadel:refresh', handlePullRefresh);
     };
   }, [fetchLatestTournament]);
 

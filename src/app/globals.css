@@ -73,6 +73,7 @@ body {
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   min-height: 100dvh;
   overflow-x: clip;
+  overscroll-behavior-y: contain;
   max-width: 100%;
 }
 

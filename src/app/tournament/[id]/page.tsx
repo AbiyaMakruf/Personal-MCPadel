@@ -242,6 +242,26 @@ function TournamentDetailContent() {
     customizeRoundId,
   ]);
 
+  // Refresh tournament snapshot when user pulls to refresh from AppShell
+  useEffect(() => {
+    const handlePullRefresh = () => {
+      fetch(`/api/tournaments/${params.id}`, { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.tournament) {
+            if (localTournament) {
+              replaceTournamentLocal(data.tournament);
+            } else {
+              setRemoteTournament(data.tournament);
+            }
+          }
+        })
+        .catch(() => {});
+    };
+    window.addEventListener('mcpadel:refresh', handlePullRefresh);
+    return () => window.removeEventListener('mcpadel:refresh', handlePullRefresh);
+  }, [params.id, localTournament, replaceTournamentLocal]);
+
   if (!hydrated || (!localTournament && !remoteChecked)) {
     return (
       <AppShell title="MC Padel" showBack={!adminKeyParam} hideBottomNav publicMode={Boolean(adminKeyParam)}>

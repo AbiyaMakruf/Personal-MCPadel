@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppSettings, Tournament, UserProfile } from '@/types/tournament';
 import {
   DEFAULT_PROFILE,
@@ -32,6 +32,7 @@ interface AppContextValue {
   addTournament: (t: Tournament) => void;
   updateTournament: (id: string, updater: (prev: Tournament) => Tournament) => void;
   replaceTournamentLocal: (t: Tournament) => void;
+  refreshTournaments: () => Promise<void>;
   deleteTournament: (id: string) => void;
   deleteTournaments: (ids: string[]) => void;
   finishTournaments: (ids: string[]) => void;
@@ -57,6 +58,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const tournamentsRef = useRef<Tournament[]>([]);
   const [openSettings, setOpenSettings] = useState(false);
 
+  const refreshTournaments = useCallback(async () => {
+    try {
+      const res = await fetch('/api/tournaments', { cache: 'no-store' });
+      const data = res.ok ? await res.json() : null;
+      if (data && data.configured) {
+        dbConnectedRef.current = true;
+        setDbConnected(true);
+        if (Array.isArray(data.tournaments)) {
+          const deleted = new Set<string>([
+            ...(Array.isArray(data.deletedIds) ? (data.deletedIds as string[]) : []),
+            ...loadPendingDeletes(),
+          ]);
+          const serverIds = new Set(data.tournaments.map((t: Tournament) => t.id));
+          const localOnly = tournamentsRef.current.filter(
+            (t) => !serverIds.has(t.id) && !deleted.has(t.id)
+          );
+          for (const lt of localOnly) {
+            fetch('/api/tournaments', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ tournament: lt }),
+            }).catch(() => {});
+          }
+          const merged = [
+            ...localOnly,
+            ...data.tournaments.filter((t: Tournament) => !deleted.has(t.id)),
+          ];
+          tournamentsRef.current = merged;
+          saveTournaments(merged);
+          setTournaments(merged);
+        }
+      }
+      loadPendingDeletes().forEach((id) => syncDelete(id));
+    } catch {
+      // Fallback silently to localStorage
+    }
+  }, []);
+
   useEffect(() => {
     const localList = loadTournaments();
     tournamentsRef.current = localList;
@@ -67,45 +106,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setIsAuthenticated(loadAuth());
     setHydrated(true);
 
-    // Sync from Neon Postgres if configured on the server
-    fetch('/api/tournaments', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data && data.configured) {
-          dbConnectedRef.current = true;
-          setDbConnected(true);
-          if (Array.isArray(data.tournaments)) {
-            const deleted = new Set<string>([
-              ...(Array.isArray(data.deletedIds) ? (data.deletedIds as string[]) : []),
-              ...loadPendingDeletes(),
-            ]);
-            const serverIds = new Set(data.tournaments.map((t: Tournament) => t.id));
-            const localOnly = tournamentsRef.current.filter(
-              (t) => !serverIds.has(t.id) && !deleted.has(t.id)
-            );
-            for (const lt of localOnly) {
-              fetch('/api/tournaments', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ tournament: lt }),
-              }).catch(() => {});
-            }
-            const merged = [
-              ...localOnly,
-              ...data.tournaments.filter((t: Tournament) => !deleted.has(t.id)),
-            ];
-            tournamentsRef.current = merged;
-            saveTournaments(merged);
-            setTournaments(merged);
-          }
-        }
-        // Retry deletes that previously failed (offline / interrupted)
-        loadPendingDeletes().forEach((id) => syncDelete(id));
-      })
-      .catch(() => {
-        // Fallback silently to localStorage
-      });
-  }, []);
+    refreshTournaments();
+  }, [refreshTournaments]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -327,6 +329,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         addTournament,
         updateTournament,
         replaceTournamentLocal,
+        refreshTournaments,
         deleteTournament,
         deleteTournaments,
         finishTournaments,

@@ -7,6 +7,7 @@ import { ArrowLeft, Home, Settings, User } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import SettingsModal from './SettingsModal';
 import LoginGate from './LoginGate';
+import PullToRefresh from './PullToRefresh';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -27,9 +28,15 @@ export default function AppShell({
 }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { setOpenSettings, settings, haptic } = useApp();
+  const { setOpenSettings, settings, haptic, refreshTournaments } = useApp();
 
   const isId = settings.language === 'id';
+
+  const handlePullRefresh = async () => {
+    window.dispatchEvent(new CustomEvent('mcpadel:refresh'));
+    await refreshTournaments();
+    router.refresh();
+  };
 
   const navItems = [
     { href: '/', label: isId ? 'Beranda' : 'Home', icon: Home, active: pathname === '/' },
@@ -105,14 +112,21 @@ export default function AppShell({
         </div>
       </header>
 
-      {/* Main Content */}
-      <main
-        className={`mx-auto w-full max-w-2xl flex-1 overflow-x-clip px-3 sm:px-4 pt-4 ${
-          hideBottomNav ? 'pb-10' : 'pb-24'
-        }`}
+      {/* Main Content with Pull-to-Refresh */}
+      <PullToRefresh
+        onRefresh={handlePullRefresh}
+        isId={isId}
+        haptic={haptic}
+        disabled={pathname === '/create-tournament'}
       >
-        {children}
-      </main>
+        <main
+          className={`mx-auto w-full max-w-2xl flex-1 overflow-x-clip px-3 sm:px-4 pt-4 ${
+            hideBottomNav ? 'pb-10' : 'pb-24'
+          }`}
+        >
+          {children}
+        </main>
+      </PullToRefresh>
 
       {/* Bottom Navigation Bar */}
       {!hideBottomNav && !publicMode && (
