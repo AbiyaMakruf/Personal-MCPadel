@@ -80,6 +80,8 @@ export function computeLeaderboard(tournament: Tournament): LeaderboardEntry[] {
       gender: p.gender,
       groupId: p.groupId,
       attendance: p.attendance,
+      joinedAtRound: p.joinedAtRound,
+      leftAtRound: p.leftAtRound,
     });
   }
 
@@ -172,10 +174,8 @@ export function computeLeaderboard(tournament: Tournament): LeaderboardEntry[] {
   }
 
   // Compute max games played & average points per game for +M compensation points
-  // Exclude 'inactive' (Belum Datang) and 'left' players who haven't played any finished match yet
-  const entries = Array.from(statsMap.values()).filter(
-    (e) => (e.attendance !== 'inactive' && e.attendance !== 'left') || e.gamesPlayed > 0
-  );
+  // Keep all participants on the leaderboard (including Not Arrived and Left players)
+  const entries = Array.from(statsMap.values());
   const maxGames = entries.reduce((max, e) => Math.max(max, e.gamesPlayed), 0);
   const totalSlots = entries.reduce((sum, e) => sum + e.gamesPlayed, 0);
   const totalRawPoints = entries.reduce((sum, e) => sum + e.totalPoints, 0);

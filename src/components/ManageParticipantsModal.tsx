@@ -84,21 +84,71 @@ export default function ManageParticipantsModal({
     }
   };
 
+  const setPrimaryStatus = (id: string, group: 'active' | 'inactive') => {
+    haptic();
+    setParticipants(
+      participants.map((p) => {
+        if (p.id !== id) return p;
+        const wasInactiveOrLeft =
+          p.attendance === 'inactive' || p.attendance === 'left' || initialInactiveIds.has(p.id);
+        if (group === 'active') {
+          const nextAtt: AttendanceStatus = p.attendance === 'late' ? 'late' : 'active';
+          const nextJoined =
+            scoredRoundsCount > 0 && wasInactiveOrLeft
+              ? p.joinedAtRound && p.joinedAtRound > 1
+                ? p.joinedAtRound
+                : nextRoundNum
+              : p.joinedAtRound;
+          return {
+            ...p,
+            attendance: nextAtt,
+            joinedAtRound: nextJoined,
+            leftAtRound: undefined,
+          };
+        }
+        // Switching to Inactive defaults to Not Arrived ('inactive') if currently active
+        if (p.attendance === 'active' || p.attendance === 'late') {
+          return {
+            ...p,
+            attendance: 'inactive',
+            leftAtRound: undefined,
+          };
+        }
+        return p;
+      })
+    );
+  };
+
   const setAttendance = (id: string, attendance: AttendanceStatus) => {
     haptic();
     setParticipants(
       participants.map((p) => {
         if (p.id !== id) return p;
-        // If transitioning from Belum Datang (inactive) after rounds have started, record join round
-        const wasInactive = p.attendance === 'inactive' || initialInactiveIds.has(p.id);
+        const wasInactive =
+          p.attendance === 'inactive' || p.attendance === 'left' || initialInactiveIds.has(p.id);
         if (scoredRoundsCount > 0 && wasInactive && (attendance === 'active' || attendance === 'late')) {
           return {
             ...p,
             attendance,
             joinedAtRound: p.joinedAtRound && p.joinedAtRound > 1 ? p.joinedAtRound : nextRoundNum,
+            leftAtRound: undefined,
           };
         }
-        return { ...p, attendance };
+        if (attendance === 'left') {
+          return {
+            ...p,
+            attendance: 'left',
+            leftAtRound: p.leftAtRound ?? nextRoundNum,
+          };
+        }
+        if (attendance === 'inactive') {
+          return {
+            ...p,
+            attendance: 'inactive',
+            leftAtRound: undefined,
+          };
+        }
+        return { ...p, attendance, leftAtRound: undefined };
       })
     );
   };
@@ -196,18 +246,27 @@ export default function ManageParticipantsModal({
                 </button>
               </div>
 
-              <div className="max-h-72 overflow-y-auto space-y-2">
+              <div className="max-h-[44dvh] overflow-y-auto space-y-2.5">
                 {participants.map((p) => {
+                  const isActiveGroup = p.attendance === 'active' || p.attendance === 'late';
+                  const isInactiveGroup = p.attendance === 'inactive' || p.attendance === 'left';
                   const isLateArrival =
                     scoredRoundsCount > 0 &&
                     (initialInactiveIds.has(p.id) || (p.joinedAtRound ?? 1) > 1);
+                  const hasJoinBadge = (p.joinedAtRound ?? 1) > 1 && p.attendance !== 'inactive';
+                  const hasLeftBadge = p.attendance === 'left';
+                  const hasNotArrivedBadge = p.attendance === 'inactive';
+                  const hasLateRotationBadge = p.attendance === 'late';
+                  const hasAnyBadge =
+                    hasJoinBadge || hasLeftBadge || hasNotArrivedBadge || hasLateRotationBadge;
+
                   return (
                     <div
                       key={p.id}
-                      className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] px-3 py-2.5 space-y-2"
+                      className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] px-3.5 py-3 space-y-2.5"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center gap-1.5">
                             <p className="text-sm font-bold truncate">{p.name}</p>
                             <button
@@ -245,77 +304,62 @@ export default function ManageParticipantsModal({
                             >
                               <Trash2 className="h-3 w-3" />
                             </button>
-                            {isLateArrival && p.attendance !== 'inactive' && (
-                              <span className="rounded-full bg-[var(--gold-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--primary)]">
-                                {isId ? 'Masuk' : 'Join'} R#{p.joinedAtRound || nextRoundNum}
-                              </span>
-                            )}
                           </div>
-                          <p className="text-[11px] text-[var(--text-muted)]">
-                            Status:{' '}
-                            <span className="font-semibold">
-                              {p.attendance === 'inactive'
-                                ? isId
-                                  ? 'Belum Datang'
-                                  : 'Not Arrived'
-                                : p.attendance === 'late'
-                                ? isId
-                                  ? 'Telat (Rotasi Normal)'
-                                  : 'Late (Normal Rotation)'
-                                : p.attendance === 'left'
-                                ? isId
-                                  ? 'Keluar'
-                                  : 'Left'
-                                : isLateArrival
-                                ? isId
-                                  ? 'Aktif (Kejar Game)'
-                                  : 'Active (Catch Up)'
-                                : isId
-                                ? 'Aktif'
-                                : 'Active'}
-                            </span>
-                          </p>
+
+                          {hasAnyBadge && (
+                            <div className="flex flex-wrap items-center gap-1">
+                              {hasJoinBadge && (
+                                <span className="inline-flex items-center rounded-full border border-[var(--gold)]/60 bg-[var(--gold-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--primary)]">
+                                  {isId ? 'Masuk' : 'Join'} R#{p.joinedAtRound || nextRoundNum}
+                                </span>
+                              )}
+                              {hasLateRotationBadge && (
+                                <span className="inline-flex items-center rounded-full bg-[var(--warning-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--warning)]">
+                                  {isId ? 'Rotasi Normal' : 'Late Rotation'}
+                                </span>
+                              )}
+                              {hasNotArrivedBadge && (
+                                <span className="inline-flex items-center rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
+                                  {isId ? 'Belum Datang' : 'Not Arrived'}
+                                </span>
+                              )}
+                              {hasLeftBadge && (
+                                <span className="inline-flex items-center rounded-full bg-[var(--danger-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--danger)]">
+                                  {p.leftAtRound
+                                    ? `${isId ? 'Keluar' : 'Left'} R#${p.leftAtRound}`
+                                    : isId
+                                    ? 'Keluar'
+                                    : 'Left'}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
-                        <div className="flex flex-wrap items-center gap-1 shrink-0">
-                          {(
-                            [
-                              {
-                                id: 'active',
-                                label: isLateArrival
-                                  ? isId
-                                    ? 'Kejar Game'
-                                    : 'Catch Up'
-                                  : isId
-                                  ? 'Aktif'
-                                  : 'Active',
-                              },
-                              {
-                                id: 'inactive',
-                                label: isId ? 'Belum Datang' : 'Not Arrived',
-                              },
-                              { id: 'late', label: isId ? 'Telat' : 'Late' },
-                              { id: 'left', label: isId ? 'Keluar' : 'Left' },
-                            ] as { id: AttendanceStatus; label: string }[]
-                          ).map((st) => (
-                            <button
-                              key={st.id}
-                              type="button"
-                              onClick={() => setAttendance(p.id, st.id)}
-                              className={`rounded-lg px-2 py-1 text-[10px] font-bold transition ${
-                                p.attendance === st.id
-                                  ? st.id === 'active'
-                                    ? 'bg-[var(--success)] text-white'
-                                    : st.id === 'inactive'
-                                    ? 'bg-[var(--text-secondary)] text-white'
-                                    : st.id === 'late'
-                                    ? 'bg-[var(--warning)] text-white'
-                                    : 'bg-[var(--danger)] text-white'
-                                  : 'bg-[var(--bg-surface)] border border-[var(--border-warm)] text-[var(--text-secondary)]'
-                              }`}
-                            >
-                              {st.label}
-                            </button>
-                          ))}
+
+                        {/* 2 Primary Attendance Buttons: Active / Inactive */}
+                        <div className="inline-flex shrink-0 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-0.5 shadow-2xs">
+                          <button
+                            type="button"
+                            onClick={() => setPrimaryStatus(p.id, 'active')}
+                            className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
+                              isActiveGroup
+                                ? 'bg-[var(--success)] text-white shadow-2xs'
+                                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {isId ? 'Aktif' : 'Active'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPrimaryStatus(p.id, 'inactive')}
+                            className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
+                              isInactiveGroup
+                                ? 'bg-[var(--danger)] text-white shadow-2xs'
+                                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {isId ? 'Inaktif' : 'Inactive'}
+                          </button>
                         </div>
                       </div>
 
@@ -349,8 +393,55 @@ export default function ManageParticipantsModal({
                         </div>
                       )}
 
-                      {isLateArrival &&
-                        (p.attendance === 'active' || p.attendance === 'late') && (
+                      {/* Sub-options when Inactive: Not Arrived / Left Early */}
+                      {isInactiveGroup && (
+                        <div className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-2.5 space-y-1.5">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                            {isId ? 'Alasan Inaktif:' : 'Inactive Reason:'}
+                          </p>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setAttendance(p.id, 'inactive')}
+                              className={`rounded-xl border px-2.5 py-2 text-left transition ${
+                                p.attendance === 'inactive'
+                                  ? 'border-[var(--primary)] bg-[var(--gold-soft)]/55'
+                                  : 'border-[var(--border-warm)] bg-[var(--bg-surface-soft)]'
+                              }`}
+                            >
+                              <p className="text-[11px] font-extrabold text-[var(--primary)]">
+                                {isId ? 'Belum Datang' : 'Not Arrived'}
+                              </p>
+                              <p className="text-[10px] leading-tight text-[var(--text-secondary)]">
+                                {isId
+                                  ? 'Belum hadir / telat datang ke lapangan.'
+                                  : 'Has not arrived yet or running late.'}
+                              </p>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setAttendance(p.id, 'left')}
+                              className={`rounded-xl border px-2.5 py-2 text-left transition ${
+                                p.attendance === 'left'
+                                  ? 'border-[var(--danger)] bg-[var(--danger-soft)]/70'
+                                  : 'border-[var(--border-warm)] bg-[var(--bg-surface-soft)]'
+                              }`}
+                            >
+                              <p className="text-[11px] font-extrabold text-[var(--danger)]">
+                                {isId ? 'Pergi (Left)' : 'Left Early'}
+                              </p>
+                              <p className="text-[10px] leading-tight text-[var(--text-secondary)]">
+                                {isId
+                                  ? `Pulang lebih awal (R#${p.leftAtRound || nextRoundNum}), skor tetap di klasemen.`
+                                  : `Left session (R#${p.leftAtRound || nextRoundNum}), kept on leaderboard.`}
+                              </p>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Sub-options when Active (late arrival): Catch Up Games vs Late Normal Rotation */}
+                      {isLateArrival && isActiveGroup && (
                           <div className="rounded-xl border border-[var(--gold)]/50 bg-[var(--bg-surface)] p-2.5 space-y-1.5">
                             <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)]">
                               {isId

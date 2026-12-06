@@ -1547,11 +1547,38 @@ function TournamentDetailContent() {
                           )}
                         </td>
                         <td className="py-3 px-2 font-bold">
-                          <span className="underline decoration-[var(--border-strong)]/60 underline-offset-2">
-                            {entry.name}
-                          </span>
-                          {entry.isGuest && (
-                            <span className="ml-1 text-[10px] text-[var(--gold)]">★</span>
+                          <div className="flex items-center gap-1 flex-wrap">
+                            <span className="underline decoration-[var(--border-strong)]/60 underline-offset-2">
+                              {entry.name}
+                            </span>
+                            {entry.isGuest && (
+                              <span className="text-[10px] text-[var(--gold)]">★</span>
+                            )}
+                          </div>
+                          {((entry.joinedAtRound ?? 1) > 1 && entry.attendance !== 'inactive' ||
+                            entry.attendance === 'left' ||
+                            entry.attendance === 'inactive') && (
+                            <div className="mt-0.5 flex flex-wrap gap-1">
+                              {(entry.joinedAtRound ?? 1) > 1 && entry.attendance !== 'inactive' && (
+                                <span className="inline-flex items-center rounded-full bg-[var(--gold-soft)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--primary)]">
+                                  {isId ? 'Masuk' : 'Join'} R#{entry.joinedAtRound}
+                                </span>
+                              )}
+                              {entry.attendance === 'left' && (
+                                <span className="inline-flex items-center rounded-full bg-[var(--danger-soft)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--danger)]">
+                                  {entry.leftAtRound
+                                    ? `${isId ? 'Keluar' : 'Left'} R#${entry.leftAtRound}`
+                                    : isId
+                                    ? 'Keluar'
+                                    : 'Left'}
+                                </span>
+                              )}
+                              {entry.attendance === 'inactive' && (
+                                <span className="inline-flex items-center rounded-full bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--text-secondary)]">
+                                  {isId ? 'Belum Datang' : 'Not Arrived'}
+                                </span>
+                              )}
+                            </div>
                           )}
                         </td>
                         <td className="py-3 px-1.5 text-center text-[var(--text-secondary)]">

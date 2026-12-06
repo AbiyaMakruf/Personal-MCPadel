@@ -316,6 +316,7 @@ export interface Participant {
   isGuest?: boolean;
   attendance: AttendanceStatus;
   joinedAtRound?: number;
+  leftAtRound?: number;
   /** For fixed teams, optional sub-player names */
   members?: [string, string];
 }
@@ -466,6 +467,8 @@ export interface LeaderboardEntry {
   gender?: 'M' | 'F';
   groupId?: string;
   attendance: AttendanceStatus;
+  joinedAtRound?: number;
+  leftAtRound?: number;
 }
 
 export interface AppSettings {
