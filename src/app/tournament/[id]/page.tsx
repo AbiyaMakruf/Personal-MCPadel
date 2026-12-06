@@ -1113,66 +1113,68 @@ function TournamentDetailContent() {
         </div>
       }
     >
-      {/* Tournament Metadata Header */}
-      <div className="rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-4 shadow-xs space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)] px-3 py-1 text-xs font-bold text-[#F7F2E7]">
-            <Trophy className="h-3.5 w-3.5 text-[var(--gold)]" />
-            {formatDef.name}
-          </span>
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
-              tournament.status === 'active'
-                ? 'bg-[var(--success-soft)] text-[var(--success)]'
-                : 'bg-[var(--gold-soft)] text-[var(--primary)]'
-            }`}
-          >
-            {tournament.status === 'active'
-              ? isId
-                ? 'Aktif'
-                : 'Active'
-              : isId
-              ? 'Selesai'
-              : 'Finished'}
-          </span>
-        </div>
+      {/* Tournament Metadata Header (Rounds tab only) */}
+      {activeTab === 'rounds' && (
+        <div className="rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-4 shadow-xs space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)] px-3 py-1 text-xs font-bold text-[#F7F2E7]">
+              <Trophy className="h-3.5 w-3.5 text-[var(--gold)]" />
+              {formatDef.name}
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                tournament.status === 'active'
+                  ? 'bg-[var(--success-soft)] text-[var(--success)]'
+                  : 'bg-[var(--gold-soft)] text-[var(--primary)]'
+              }`}
+            >
+              {tournament.status === 'active'
+                ? isId
+                  ? 'Aktif'
+                  : 'Active'
+                : isId
+                ? 'Selesai'
+                : 'Finished'}
+            </span>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-secondary)]">
-          <span>{new Date(tournament.date).toLocaleString(isId ? 'id-ID' : 'en-US')}</span>
-          <span>·</span>
-          <span className="font-semibold">
-            {tournament.scoringType === 'points'
-              ? isId
-                ? 'Poin'
-                : 'Points'
-              : tournament.scoringType === 'normal'
-              ? isId
-                ? 'Skor Normal'
-                : 'Normal Scoring'
-              : isId
-              ? 'Game & Set'
-              : 'Games & Sets'}
-          </span>
-          <span>·</span>
-          <span>
-            {tournament.participants.filter((p) => p.attendance !== 'inactive' && p.attendance !== 'left').length}{' '}
-            {isId ? 'Aktif' : 'Active'}
-            {tournament.participants.some((p) => p.attendance === 'inactive')
-              ? ` (${tournament.participants.filter((p) => p.attendance === 'inactive').length} ${
-                  isId ? 'Belum Datang' : 'Not Arrived'
-                })`
-              : ''}
-          </span>
-          <span>·</span>
-          <span>
-            {tournament.rounds.length} {isId ? 'Ronde' : 'Rounds'}
-          </span>
-          <span>·</span>
-          <span>
-            {tournament.courts.length} {isId ? 'Lapangan' : 'Courts'}
-          </span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-secondary)]">
+            <span>{new Date(tournament.date).toLocaleString(isId ? 'id-ID' : 'en-US')}</span>
+            <span>·</span>
+            <span className="font-semibold">
+              {tournament.scoringType === 'points'
+                ? isId
+                  ? 'Poin'
+                  : 'Points'
+                : tournament.scoringType === 'normal'
+                ? isId
+                  ? 'Skor Normal'
+                  : 'Normal Scoring'
+                : isId
+                ? 'Game & Set'
+                : 'Games & Sets'}
+            </span>
+            <span>·</span>
+            <span>
+              {tournament.participants.filter((p) => p.attendance !== 'inactive' && p.attendance !== 'left').length}{' '}
+              {isId ? 'Aktif' : 'Active'}
+              {tournament.participants.some((p) => p.attendance === 'inactive')
+                ? ` (${tournament.participants.filter((p) => p.attendance === 'inactive').length} ${
+                    isId ? 'Belum Datang' : 'Not Arrived'
+                  })`
+                : ''}
+            </span>
+            <span>·</span>
+            <span>
+              {tournament.rounds.length} {isId ? 'Ronde' : 'Rounds'}
+            </span>
+            <span>·</span>
+            <span>
+              {tournament.courts.length} {isId ? 'Lapangan' : 'Courts'}
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Finished / Locked Banner (Rounds tab only) */}
       {isFinished && activeTab === 'rounds' && (
@@ -1394,7 +1396,7 @@ function TournamentDetailContent() {
         </div>
       ) : activeTab === 'leaderboard' ? (
         /* Leaderboard Tab */
-        <div className="mt-4 space-y-3.5 pb-24">
+        <div className="mt-1 space-y-3.5 pb-28">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-base font-extrabold truncate">
@@ -1661,7 +1663,7 @@ function TournamentDetailContent() {
         </div>
       ) : (
         /* Documentation Tab */
-        <div className="mt-4 space-y-4 pb-24">
+        <div className="mt-1 space-y-4 pb-28">
           <div className="rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-4 space-y-3 shadow-xs">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-sm font-extrabold flex items-center gap-2">
@@ -1774,15 +1776,15 @@ function TournamentDetailContent() {
       )}
 
       {/* Fixed Tournament Bottom Tabs (Rounds / Leaderboard / Documentation) */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border-warm)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
-        <div className="mx-auto grid h-16 max-w-2xl grid-cols-3 gap-1.5 px-3 py-2">
+      <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border-warm)] bg-[var(--bg-surface)]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]">
+        <div className="mx-auto grid h-16 max-w-2xl grid-cols-3 gap-1.5 px-3 py-1.5">
           <button
             type="button"
             onClick={() => {
               haptic();
               setActiveTab('rounds');
             }}
-            className={`flex items-center justify-center gap-1.5 rounded-2xl text-xs font-extrabold transition ${
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-[10px] font-extrabold transition ${
               activeTab === 'rounds'
                 ? 'bg-[var(--primary)] text-[#F7F2E7]'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
@@ -1797,7 +1799,7 @@ function TournamentDetailContent() {
               haptic();
               setActiveTab('leaderboard');
             }}
-            className={`flex items-center justify-center gap-1.5 rounded-2xl text-xs font-extrabold transition ${
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-[10px] font-extrabold transition ${
               activeTab === 'leaderboard'
                 ? 'bg-[var(--primary)] text-[#F7F2E7]'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
@@ -1812,25 +1814,27 @@ function TournamentDetailContent() {
               haptic();
               setActiveTab('docs');
             }}
-            className={`flex items-center justify-center gap-1.5 rounded-2xl text-xs font-extrabold transition ${
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-[10px] font-extrabold transition ${
               activeTab === 'docs'
                 ? 'bg-[var(--primary)] text-[#F7F2E7]'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
             }`}
           >
-            <Camera className="h-4 w-4 shrink-0" />
+            <span className="flex items-center gap-1 shrink-0">
+              <Camera className="h-4 w-4 shrink-0" />
+              {tournament.photos && tournament.photos.length > 0 && (
+                <span
+                  className={`rounded-full px-1.5 text-[9px] font-extrabold ${
+                    activeTab === 'docs'
+                      ? 'bg-[#F7F2E7] text-[var(--primary)]'
+                      : 'bg-[var(--gold-soft)] text-[var(--primary)]'
+                  }`}
+                >
+                  {tournament.photos.length}
+                </span>
+              )}
+            </span>
             <span className="truncate">{isId ? 'Dokumentasi' : 'Documentation'}</span>
-            {tournament.photos && tournament.photos.length > 0 && (
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none font-bold ${
-                  activeTab === 'docs'
-                    ? 'bg-white/20 text-[#F7F2E7]'
-                    : 'bg-[var(--gold-soft)] text-[var(--primary)]'
-                }`}
-              >
-                {tournament.photos.length}
-              </span>
-            )}
           </button>
         </div>
       </nav>

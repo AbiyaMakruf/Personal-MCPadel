@@ -931,12 +931,12 @@ function LiveTournamentContent() {
       )}
 
       {/* Read-only Bottom Tabs */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border-warm)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
+      <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border-warm)] bg-[var(--bg-surface)]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto grid h-16 max-w-2xl grid-cols-3 gap-1.5 px-3 py-1.5">
           <button
             type="button"
             onClick={() => setTab('rounds')}
-            className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 rounded-2xl px-2 text-[10px] sm:text-xs font-extrabold transition ${
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-[10px] font-extrabold transition ${
               tab === 'rounds'
                 ? 'bg-[var(--primary)] text-[#F7F2E7]'
                 : 'text-[var(--text-secondary)]'
@@ -948,7 +948,7 @@ function LiveTournamentContent() {
           <button
             type="button"
             onClick={() => setTab('leaderboard')}
-            className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 rounded-2xl px-2 text-[10px] sm:text-xs font-extrabold transition ${
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-[10px] font-extrabold transition ${
               tab === 'leaderboard'
                 ? 'bg-[var(--primary)] text-[#F7F2E7]'
                 : 'text-[var(--text-secondary)]'
@@ -960,7 +960,7 @@ function LiveTournamentContent() {
           <button
             type="button"
             onClick={() => setTab('docs')}
-            className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 rounded-2xl px-2 text-[10px] sm:text-xs font-extrabold transition ${
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-[10px] font-extrabold transition ${
               tab === 'docs'
                 ? 'bg-[var(--primary)] text-[#F7F2E7]'
                 : 'text-[var(--text-secondary)]'

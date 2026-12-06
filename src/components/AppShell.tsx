@@ -130,7 +130,7 @@ export default function AppShell({
 
       {/* Bottom Navigation Bar */}
       {!hideBottomNav && !publicMode && (
-        <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border-warm)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
+        <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border-warm)] bg-[var(--bg-surface)]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]">
           <div className="mx-auto flex h-16 max-w-2xl items-center justify-around px-2">
             {navItems.map((item) => {
               const Icon = item.icon;
