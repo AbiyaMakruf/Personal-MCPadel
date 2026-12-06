@@ -54,10 +54,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [dbConnected, setDbConnected] = useState(false);
   const dbConnectedRef = useRef(false);
+  const tournamentsRef = useRef<Tournament[]>([]);
   const [openSettings, setOpenSettings] = useState(false);
 
   useEffect(() => {
     const localList = loadTournaments();
+    tournamentsRef.current = localList;
     setTournaments(localList);
     const loadedSettings = loadSettings();
     setSettings(loadedSettings);
@@ -77,24 +79,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               ...(Array.isArray(data.deletedIds) ? (data.deletedIds as string[]) : []),
               ...loadPendingDeletes(),
             ]);
-            setTournaments((prev) => {
-              const serverIds = new Set(data.tournaments.map((t: Tournament) => t.id));
-              // Drop anything deleted elsewhere (tombstones) so stale devices converge
-              const localOnly = prev.filter((t) => !serverIds.has(t.id) && !deleted.has(t.id));
-              for (const lt of localOnly) {
-                fetch('/api/tournaments', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ tournament: lt }),
-                }).catch(() => {});
-              }
-              const merged = [
-                ...localOnly,
-                ...data.tournaments.filter((t: Tournament) => !deleted.has(t.id)),
-              ];
-              saveTournaments(merged);
-              return merged;
-            });
+            const serverIds = new Set(data.tournaments.map((t: Tournament) => t.id));
+            const localOnly = tournamentsRef.current.filter(
+              (t) => !serverIds.has(t.id) && !deleted.has(t.id)
+            );
+            for (const lt of localOnly) {
+              fetch('/api/tournaments', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ tournament: lt }),
+              }).catch(() => {});
+            }
+            const merged = [
+              ...localOnly,
+              ...data.tournaments.filter((t: Tournament) => !deleted.has(t.id)),
+            ];
+            tournamentsRef.current = merged;
+            saveTournaments(merged);
+            setTournaments(merged);
           }
         }
         // Retry deletes that previously failed (offline / interrupted)
@@ -143,6 +145,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tournament: t }),
+      keepalive: true,
+      cache: 'no-store',
     }).catch(() => {});
   };
 
@@ -157,60 +161,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addTournament = (t: Tournament) => {
-    setTournaments((prev) => {
-      const next = [t, ...prev.filter((item) => item.id !== t.id)];
-      saveTournaments(next);
-      return next;
-    });
+    const next = [t, ...tournamentsRef.current.filter((item) => item.id !== t.id)];
+    tournamentsRef.current = next;
+    saveTournaments(next);
+    setTournaments(next);
     syncUpsert(t);
   };
 
   const updateTournament = (id: string, updater: (prev: Tournament) => Tournament) => {
+    const prev = tournamentsRef.current;
     let updatedItem: Tournament | null = null;
-    setTournaments((prev) => {
-      const next = prev.map((t) => {
-        if (t.id === id) {
-          updatedItem = { ...updater(t), updatedAt: new Date().toISOString() };
-          return updatedItem;
-        }
-        return t;
-      });
-      saveTournaments(next);
-      return next;
+    const next = prev.map((t) => {
+      if (t.id === id) {
+        updatedItem = { ...updater(t), updatedAt: new Date().toISOString() };
+        return updatedItem;
+      }
+      return t;
     });
-    setTimeout(() => {
-      if (updatedItem) syncUpdate(updatedItem);
-    }, 0);
+    tournamentsRef.current = next;
+    saveTournaments(next);
+    setTournaments(next);
+    if (updatedItem) syncUpdate(updatedItem);
   };
 
   const replaceTournamentLocal = (incoming: Tournament) => {
-    setTournaments((prev) => {
-      const exists = prev.some((t) => t.id === incoming.id);
-      const next = exists
-        ? prev.map((t) => (t.id === incoming.id ? incoming : t))
-        : [incoming, ...prev];
-      saveTournaments(next);
-      return next;
-    });
+    const prev = tournamentsRef.current;
+    const exists = prev.some((t) => t.id === incoming.id);
+    const next = exists
+      ? prev.map((t) => (t.id === incoming.id ? incoming : t))
+      : [incoming, ...prev];
+    tournamentsRef.current = next;
+    saveTournaments(next);
+    setTournaments(next);
   };
 
   const deleteTournament = (id: string) => {
-    setTournaments((prev) => {
-      const next = prev.filter((t) => t.id !== id);
-      saveTournaments(next);
-      return next;
-    });
+    const next = tournamentsRef.current.filter((t) => t.id !== id);
+    tournamentsRef.current = next;
+    saveTournaments(next);
+    setTournaments(next);
     syncDelete(id);
   };
 
   const deleteTournaments = (ids: string[]) => {
     if (ids.length === 0) return;
     const idSet = new Set(ids);
-    setTournaments((prev) => {
-      const next = prev.filter((t) => !idSet.has(t.id));
-      saveTournaments(next);
-      return next;
-    });
+    const next = tournamentsRef.current.filter((t) => !idSet.has(t.id));
+    tournamentsRef.current = next;
+    saveTournaments(next);
+    setTournaments(next);
     ids.forEach((id) => syncDelete(id));
   };
 
@@ -218,29 +217,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (ids.length === 0) return;
     const idSet = new Set(ids);
     const now = new Date().toISOString();
-    const updatedMap = new Map<string, Tournament>();
-    setTournaments((prev) => {
-      const next = prev.map((t) => {
-        if (!idSet.has(t.id)) return t;
-        const updated: Tournament = {
-          ...t,
-          status: 'finished',
-          leaderboardRevealed: true,
-          updatedAt: now,
-          logs: [
-            { id: uid('log'), timestamp: now, message: 'Tournament finished.' },
-            ...t.logs,
-          ],
-        };
-        updatedMap.set(updated.id, updated);
-        return updated;
-      });
-      saveTournaments(next);
-      return next;
+    const updatedList: Tournament[] = [];
+    const next = tournamentsRef.current.map((t) => {
+      if (!idSet.has(t.id)) return t;
+      const updated: Tournament = {
+        ...t,
+        status: 'finished',
+        leaderboardRevealed: true,
+        updatedAt: now,
+        logs: [
+          { id: uid('log'), timestamp: now, message: 'Tournament finished.' },
+          ...t.logs,
+        ],
+      };
+      updatedList.push(updated);
+      return updated;
     });
-    setTimeout(() => {
-      updatedMap.forEach((item) => syncUpdate(item));
-    }, 0);
+    tournamentsRef.current = next;
+    saveTournaments(next);
+    setTournaments(next);
+    updatedList.forEach((item) => syncUpdate(item));
   };
 
   const duplicateTournament = (id: string, customName?: string): Tournament | null => {

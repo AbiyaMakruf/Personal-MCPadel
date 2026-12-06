@@ -104,6 +104,12 @@ function LiveTournamentContent() {
     };
   }, [fetchLatestTournament]);
 
+  useEffect(() => {
+    if (tab === 'docs') {
+      fetchLatestTournament(false);
+    }
+  }, [tab, fetchLatestTournament]);
+
   const encoded = searchParams.get('d') || searchParams.get('data');
   const decoded = useMemo(() => (encoded ? decodeCompactLiveLink(encoded) : null), [encoded]);
   const local = tournaments.find((t) => t.id === params.id);

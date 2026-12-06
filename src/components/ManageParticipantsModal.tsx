@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
+import { Pencil, Plus, Trash2, Users, X } from 'lucide-react';
 import { AttendanceStatus, Participant, Tournament } from '@/types/tournament';
 import { getFormatDef, uid } from '@/lib/matchmaker';
 import { useApp } from '@/context/AppContext';
@@ -208,87 +208,49 @@ export default function ManageParticipantsModal({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0 flex-1">
-                          {editingId === p.id ? (
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="text"
-                                value={editingName}
-                                onChange={(e) => setEditingName(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') saveEditName(p.id);
-                                  if (e.key === 'Escape') {
-                                    setEditingId(null);
-                                    setEditingName('');
-                                  }
-                                }}
-                                autoFocus
-                                className="min-w-0 flex-1 rounded-lg border border-[var(--primary)] bg-[var(--bg-surface)] px-2.5 py-1 text-sm font-bold outline-none"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => saveEditName(p.id)}
-                                aria-label={isId ? 'Simpan nama' : 'Save name'}
-                                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--success)] text-white"
-                              >
-                                <Check className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingId(null);
-                                  setEditingName('');
-                                }}
-                                aria-label={isId ? 'Batal edit nama' : 'Cancel edit'}
-                                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-elevated)] text-[var(--text-muted)]"
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-1.5">
-                              <p className="text-sm font-bold truncate">{p.name}</p>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  haptic();
-                                  setConfirmDeleteId(null);
-                                  setEditingId(p.id);
-                                  setEditingName(p.name);
-                                }}
-                                aria-label={isId ? `Ubah nama ${p.name}` : `Edit ${p.name}`}
-                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--primary)]"
-                              >
-                                <Pencil className="h-3 w-3" />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={participants.length <= minRequiredPlayers}
-                                onClick={() => {
-                                  haptic();
-                                  setEditingId(null);
-                                  setConfirmDeleteId(confirmDeleteId === p.id ? null : p.id);
-                                }}
-                                aria-label={isId ? `Hapus ${p.name}` : `Delete ${p.name}`}
-                                title={
-                                  participants.length <= minRequiredPlayers
-                                    ? isId
-                                      ? `Minimal ${minRequiredPlayers} peserta`
-                                      : `Minimum ${minRequiredPlayers} participants`
-                                    : isId
-                                    ? `Hapus ${p.name}`
-                                    : `Delete ${p.name}`
-                                }
-                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--danger)] hover:bg-[var(--danger-soft)] disabled:opacity-30 disabled:pointer-events-none"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </button>
-                              {isLateArrival && p.attendance !== 'inactive' && (
-                                <span className="rounded-full bg-[var(--gold-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--primary)]">
-                                  {isId ? 'Masuk' : 'Join'} R#{p.joinedAtRound || nextRoundNum}
-                                </span>
-                              )}
-                            </div>
-                          )}
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-sm font-bold truncate">{p.name}</p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                haptic();
+                                setConfirmDeleteId(null);
+                                setEditingId(p.id);
+                                setEditingName(p.name);
+                              }}
+                              aria-label={isId ? `Ubah nama ${p.name}` : `Edit ${p.name}`}
+                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--primary)]"
+                            >
+                              <Pencil className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={participants.length <= minRequiredPlayers}
+                              onClick={() => {
+                                haptic();
+                                setEditingId(null);
+                                setConfirmDeleteId(confirmDeleteId === p.id ? null : p.id);
+                              }}
+                              aria-label={isId ? `Hapus ${p.name}` : `Delete ${p.name}`}
+                              title={
+                                participants.length <= minRequiredPlayers
+                                  ? isId
+                                    ? `Minimal ${minRequiredPlayers} peserta`
+                                    : `Minimum ${minRequiredPlayers} participants`
+                                  : isId
+                                  ? `Hapus ${p.name}`
+                                  : `Delete ${p.name}`
+                              }
+                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--danger)] hover:bg-[var(--danger-soft)] disabled:opacity-30 disabled:pointer-events-none"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                            {isLateArrival && p.attendance !== 'inactive' && (
+                              <span className="rounded-full bg-[var(--gold-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--primary)]">
+                                {isId ? 'Masuk' : 'Join'} R#{p.joinedAtRound || nextRoundNum}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[11px] text-[var(--text-muted)]">
                             Status:{' '}
                             <span className="font-semibold">
@@ -499,6 +461,87 @@ export default function ManageParticipantsModal({
           </button>
         </div>
       </div>
+
+      {/* Mobile-friendly Rename Participant Popup */}
+      {editingId && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={isId ? 'Ubah Nama Peserta' : 'Rename Participant'}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 shadow-2xl space-y-4 animate-mc-pop">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-base font-extrabold">
+                {isId ? 'Ubah Nama Peserta' : 'Rename Participant'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingId(null);
+                  setEditingName('');
+                }}
+                aria-label={isId ? 'Tutup' : 'Close'}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="relative">
+              <input
+                type="text"
+                value={editingName}
+                onChange={(e) => setEditingName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') saveEditName(editingId);
+                  if (e.key === 'Escape') {
+                    setEditingId(null);
+                    setEditingName('');
+                  }
+                }}
+                placeholder={isId ? 'Masukkan nama baru...' : 'Enter new name...'}
+                autoFocus
+                className="w-full rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] px-4 py-3 pr-11 text-base font-semibold outline-none focus:border-[var(--primary)]"
+              />
+              {editingName && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic();
+                    setEditingName('');
+                  }}
+                  aria-label={isId ? 'Kosongkan nama' : 'Clear name'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--primary)]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingId(null);
+                  setEditingName('');
+                }}
+                className="rounded-xl border border-[var(--border-warm)] py-2.5 text-xs font-bold"
+              >
+                {isId ? 'Batal' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={!editingName.trim()}
+                onClick={() => saveEditName(editingId)}
+                className="rounded-xl bg-[var(--primary)] py-2.5 text-xs font-bold text-[#F7F2E7] disabled:opacity-40"
+              >
+                {isId ? 'Simpan Nama' : 'Save Name'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

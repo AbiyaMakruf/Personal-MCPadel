@@ -10,6 +10,8 @@ import {
 } from '@/lib/db';
 import { Tournament } from '@/types/tournament';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -19,20 +21,26 @@ export async function GET(
     const cached = getWarmCacheTournament(id);
     return NextResponse.json(
       { configured: false, tournament: cached },
-      { status: cached ? 200 : 404 }
+      { status: cached ? 200 : 404, headers: { 'Cache-Control': 'no-store, max-age=0' } }
     );
   }
   try {
     const tournament = await dbGetTournament(id);
     if (!tournament) {
-      return NextResponse.json({ configured: true, tournament: null }, { status: 404 });
+      return NextResponse.json(
+        { configured: true, tournament: null },
+        { status: 404, headers: { 'Cache-Control': 'no-store, max-age=0' } }
+      );
     }
-    return NextResponse.json({ configured: true, tournament });
+    return NextResponse.json(
+      { configured: true, tournament },
+      { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+    );
   } catch (err) {
     console.error('GET /api/tournaments/[id] error:', err);
     return NextResponse.json(
       { configured: true, error: 'Failed to fetch tournament' },
-      { status: 500 }
+      { status: 500, headers: { 'Cache-Control': 'no-store, max-age=0' } }
     );
   }
 }
