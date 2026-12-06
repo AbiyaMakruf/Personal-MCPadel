@@ -158,7 +158,7 @@ function TournamentDetailContent() {
   }, [hydrated, isAuthenticated, localTournament, decodedShared, addTournament]);
 
   // Main UI Tabs & Views
-  const [activeTab, setActiveTab] = useState<'rounds' | 'leaderboard'>('rounds');
+  const [activeTab, setActiveTab] = useState<'rounds' | 'leaderboard' | 'docs'>('rounds');
   const [viewMode, setViewMode] = useState<'single' | 'all'>('single');
   const [selectedRoundIdx, setSelectedRoundIdx] = useState(0);
   const [collapsedRounds, setCollapsedRounds] = useState<Record<string, boolean>>({});
@@ -680,38 +680,6 @@ function TournamentDetailContent() {
     }
   };
 
-  const handleChangeTiebreakingRule = (rule: TiebreakingRule) => {
-    if (tournament.settings.tiebreakingRule === rule) return;
-    haptic();
-    const label =
-      rule === 'allow_tied'
-        ? isId
-          ? 'Peringkat seri sama'
-          : 'Allow tied ranks'
-        : rule === 'skip_after_tied'
-        ? isId
-          ? 'Lompati setelah seri'
-          : 'Skip after tied'
-        : isId
-        ? 'Tanpa seri (H2H)'
-        : 'No tied ranks';
-    updateTournament(tournament.id, (prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        tiebreakingRule: rule,
-      },
-      logs: [
-        appendLog(
-          isId
-            ? `Aturan seri diubah ke: ${label}.`
-            : `Tiebreaking rule changed to: ${label}.`
-        ),
-        ...prev.logs,
-      ],
-    }));
-  };
-
   const renderWinnerBoxClass = (isWinner: boolean) => {
     if (!isWinner || settings.winnerHighlight === 'none') {
       return 'bg-[var(--bg-surface-soft)]';
@@ -1206,8 +1174,8 @@ function TournamentDetailContent() {
         </div>
       </div>
 
-      {/* Finished / Locked Banner */}
-      {isFinished && (
+      {/* Finished / Locked Banner (Rounds tab only) */}
+      {isFinished && activeTab === 'rounds' && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--gold)] bg-[var(--gold-soft)]/50 px-3.5 py-2.5 text-xs">
           <div className="flex items-center gap-2 min-w-0">
             <Lock className="h-4 w-4 shrink-0 text-[var(--primary)]" />
@@ -1424,88 +1392,65 @@ function TournamentDetailContent() {
             </button>
           </div>
         </div>
-      ) : (
+      ) : activeTab === 'leaderboard' ? (
         /* Leaderboard Tab */
-        <div className="mt-4 space-y-4 pb-24">
-          <div className="flex flex-wrap items-start justify-between gap-2.5">
-            <div className="min-w-0 flex-1">
-              <h2 className="font-display text-base font-extrabold">
+        <div className="mt-4 space-y-3.5 pb-24">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-base font-extrabold truncate">
                 {isId ? 'Klasemen Langsung' : 'Live Leaderboard'}
               </h2>
-              <p className="text-[11px] text-[var(--text-muted)]">
-                {isId
-                  ? 'Hanya pertandingan selesai yang dihitung · Ketuk nama pemain untuk analisis'
-                  : 'Only finished matches count · Tap any player to view analysis'}
-              </p>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-              <div
-                role="group"
-                aria-label={isId ? 'Urutkan klasemen berdasarkan' : 'Sort leaderboard by'}
-                className="inline-flex rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-0.5 shadow-xs"
-              >
-                {(['points', 'wins'] as const).map((mode) => {
-                  const active = tournament.settings.sortLeaderboardBy === mode;
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => {
-                        if (active) return;
-                        haptic();
-                        updateTournament(tournament.id, (prev) => ({
-                          ...prev,
-                          settings: {
-                            ...prev.settings,
-                            sortLeaderboardBy: mode,
-                          },
-                          logs: [
-                            appendLog(
-                              isId
-                                ? `Urutan klasemen diubah ke ${mode === 'wins' ? 'Berdasarkan Kemenangan' : 'Berdasarkan Poin'}.`
-                                : `Leaderboard sorting changed to ${mode === 'wins' ? 'By Wins' : 'By Points'}.`
-                            ),
-                            ...prev.logs,
-                          ],
-                        }));
-                      }}
-                      className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
-                        active
-                          ? 'bg-[var(--primary)] text-[#F7F2E7] shadow-xs'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {mode === 'points'
-                        ? isId
-                          ? 'Poin'
-                          : 'Points'
-                        : isId
-                        ? 'Menang'
-                        : 'Wins'}
-                    </button>
-                  );
-                })}
-              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <div
+                  role="group"
+                  aria-label={isId ? 'Urutkan klasemen berdasarkan' : 'Sort leaderboard by'}
+                  className="inline-flex rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-0.5 shadow-xs"
+                >
+                  {(['points', 'wins'] as const).map((mode) => {
+                    const active = tournament.settings.sortLeaderboardBy === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => {
+                          if (active) return;
+                          haptic();
+                          updateTournament(tournament.id, (prev) => ({
+                            ...prev,
+                            settings: {
+                              ...prev.settings,
+                              sortLeaderboardBy: mode,
+                            },
+                            logs: [
+                              appendLog(
+                                isId
+                                  ? `Urutan klasemen diubah ke ${mode === 'wins' ? 'Berdasarkan Kemenangan' : 'Berdasarkan Poin'}.`
+                                  : `Leaderboard sorting changed to ${mode === 'wins' ? 'By Wins' : 'By Points'}.`
+                              ),
+                              ...prev.logs,
+                            ],
+                          }));
+                        }}
+                        className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
+                          active
+                            ? 'bg-[var(--primary)] text-[#F7F2E7] shadow-xs'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {mode === 'points'
+                          ? isId
+                            ? 'Poin'
+                            : 'Points'
+                          : isId
+                          ? 'Menang'
+                          : 'Wins'}
+                      </button>
+                    );
+                  })}
+                </div>
 
-              <SelectField
-                value={tournament.settings.tiebreakingRule}
-                onChange={(e) => handleChangeTiebreakingRule(e.target.value as TiebreakingRule)}
-                aria-label={isId ? 'Aturan seri klasemen' : 'Leaderboard tiebreaking rule'}
-                className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] px-2.5 py-1.5 pr-7 text-[11px] font-bold text-[var(--text-primary)] outline-none shadow-xs"
-              >
-                <option value="allow_tied">
-                  {isId ? 'Seri sama (1,2,2,3)' : 'Allow tied (1,2,2,3)'}
-                </option>
-                <option value="skip_after_tied">
-                  {isId ? 'Lompati seri (1,2,2,4)' : 'Skip tied (1,2,2,4)'}
-                </option>
-                <option value="no_tied">
-                  {isId ? 'Tanpa seri (H2H)' : 'No tied (H2H)'}
-                </option>
-              </SelectField>
-
-              {tournament.settings.hidePublicLeaderboard && (
+                {tournament.settings.hidePublicLeaderboard && (
                 <button
                   type="button"
                   onClick={() =>
@@ -1529,6 +1474,16 @@ function TournamentDetailContent() {
               )}
             </div>
           </div>
+
+          <div className="flex items-center gap-1.5 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] px-3 py-2 text-[11px] text-[var(--text-secondary)] shadow-xs">
+            <Info className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+            <span>
+              {isId
+                ? 'Hanya pertandingan selesai yang dihitung · Ketuk nama pemain untuk melihat analisis'
+                : 'Only finished matches count · Tap any player to view analysis'}
+            </span>
+          </div>
+        </div>
 
           {isLeaderboardHidden ? (
             <div className="rounded-3xl border border-[var(--gold)]/60 bg-[var(--bg-surface)] p-8 text-center space-y-3">
@@ -1677,131 +1632,137 @@ function TournamentDetailContent() {
             </div>
           )}
         </div>
-      )}
-
-          {/* Documentation Photos Gallery */}
-          {(tournament.status === 'finished' || (tournament.photos && tournament.photos.length > 0)) && (
-            <div className="mt-4 mb-24 rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="font-display text-sm font-extrabold flex items-center gap-2">
-                  <Camera className="h-4 w-4 text-[var(--primary)]" />
-                  {isId ? 'Dokumentasi Pertandingan' : 'Match Documentation'} ({tournament.photos?.length || 0})
-                </h3>
-                <label
-                  className={`cursor-pointer rounded-xl bg-[var(--primary-soft)] px-3 py-1.5 text-xs font-bold text-[var(--primary)] ${
-                    uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
-                  }`}
-                >
-                  {uploadingPhotos ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      {isId
-                        ? `Mengunggah ${uploadProgress ? `${uploadProgress.overallPercent}%` : '...'}`
-                        : `Uploading ${uploadProgress ? `${uploadProgress.overallPercent}%` : '...'}`}
-                    </span>
-                  ) : isId ? (
-                    '+ Tambah Foto'
-                  ) : (
-                    '+ Add Photo'
-                  )}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    disabled={uploadingPhotos}
-                    onChange={(e) => handleUploadFinishPhotos(e, true)}
-                    className="hidden"
+      ) : (
+        /* Documentation Tab */
+        <div className="mt-4 space-y-4 pb-24">
+          <div className="rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-4 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-extrabold flex items-center gap-2">
+                <Camera className="h-4 w-4 text-[var(--primary)]" />
+                {isId ? 'Dokumentasi Pertandingan' : 'Match Documentation'} ({tournament.photos?.length || 0})
+              </h3>
+              <label
+                className={`cursor-pointer rounded-xl bg-[var(--primary-soft)] px-3 py-1.5 text-xs font-bold text-[var(--primary)] ${
+                  uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
+                }`}
+              >
+                {uploadingPhotos ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    {isId
+                      ? `Mengunggah ${uploadProgress ? `${uploadProgress.overallPercent}%` : '...'}`
+                      : `Uploading ${uploadProgress ? `${uploadProgress.overallPercent}%` : '...'}`}
+                  </span>
+                ) : isId ? (
+                  '+ Tambah Foto'
+                ) : (
+                  '+ Add Photo'
+                )}
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={uploadingPhotos}
+                  onChange={(e) => handleUploadFinishPhotos(e, true)}
+                  className="hidden"
+                />
+              </label>
+            </div>
+            {uploadingPhotos && uploadProgress && (
+              <div className="rounded-2xl border border-[var(--gold)]/50 bg-[var(--bg-surface-soft)] p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[var(--primary)]">
+                  <span className="flex items-center gap-1.5 truncate">
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                    {isId
+                      ? `Foto ${uploadProgress.current}/${uploadProgress.total}: ${uploadProgress.fileName}`
+                      : `Photo ${uploadProgress.current}/${uploadProgress.total}: ${uploadProgress.fileName}`}
+                  </span>
+                  <span className="shrink-0 font-extrabold">{uploadProgress.overallPercent}%</span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[var(--primary)] via-[var(--gold)] to-[var(--primary)] animate-pulse transition-all duration-200"
+                    style={{ width: `${Math.max(5, uploadProgress.overallPercent)}%` }}
                   />
-                </label>
+                </div>
               </div>
-              {uploadingPhotos && uploadProgress && (
-                <div className="rounded-2xl border border-[var(--gold)]/50 bg-[var(--bg-surface-soft)] p-3 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[var(--primary)]">
-                    <span className="flex items-center gap-1.5 truncate">
-                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-                      {isId
-                        ? `Foto ${uploadProgress.current}/${uploadProgress.total}: ${uploadProgress.fileName}`
-                        : `Photo ${uploadProgress.current}/${uploadProgress.total}: ${uploadProgress.fileName}`}
-                    </span>
-                    <span className="shrink-0 font-extrabold">{uploadProgress.overallPercent}%</span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[var(--primary)] via-[var(--gold)] to-[var(--primary)] animate-pulse transition-all duration-200"
-                      style={{ width: `${Math.max(5, uploadProgress.overallPercent)}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-              {uploadError && (
-                <p className="rounded-xl bg-[var(--danger-soft)] px-3 py-2 text-[11px] font-semibold text-[var(--danger)]">
-                  {uploadError}
-                </p>
-              )}
-              {tournament.photos && tournament.photos.length > 0 ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {tournament.photos.map((src, idx) => (
-                    <div
-                      key={idx}
-                      className="group relative overflow-hidden rounded-2xl border border-[var(--border-warm)]"
+            )}
+            {uploadError && (
+              <p className="rounded-xl bg-[var(--danger-soft)] px-3 py-2 text-[11px] font-semibold text-[var(--danger)]">
+                {uploadError}
+              </p>
+            )}
+            {tournament.photos && tournament.photos.length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {tournament.photos.map((src, idx) => (
+                  <div
+                    key={idx}
+                    className="group relative overflow-hidden rounded-2xl border border-[var(--border-warm)]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        haptic();
+                        setLightboxPhotoIdx(idx);
+                      }}
+                      aria-label={`${isId ? 'Buka foto' : 'Open photo'} ${idx + 1}`}
+                      className="block w-full cursor-pointer focus:outline-none"
                     >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          haptic();
-                          setLightboxPhotoIdx(idx);
-                        }}
-                        aria-label={`${isId ? 'Buka foto' : 'Open photo'} ${idx + 1}`}
-                        className="block w-full cursor-pointer focus:outline-none"
-                      >
-                        <img
-                          src={src}
-                          alt={`${isId ? 'Dokumentasi' : 'Doc'} ${idx + 1}`}
-                          className="h-32 w-full object-cover transition group-hover:scale-105"
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={isId ? 'Hapus foto' : 'Delete photo'}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          haptic();
-                          setDeletePhotoTarget({ src, idx });
-                        }}
-                        className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/65 text-white hover:bg-[var(--danger)] transition"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : (
+                      <img
+                        src={src}
+                        alt={`${isId ? 'Dokumentasi' : 'Doc'} ${idx + 1}`}
+                        className="h-32 w-full object-cover transition group-hover:scale-105"
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={isId ? 'Hapus foto' : 'Delete photo'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        haptic();
+                        setDeletePhotoTarget({ src, idx });
+                      }}
+                      className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/65 text-white hover:bg-[var(--danger)] transition"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-dashed border-[var(--border-warm)] bg-[var(--bg-surface-soft)] p-6 text-center space-y-2">
+                <Camera className="mx-auto h-8 w-8 text-[var(--gold)]" />
+                <p className="font-display text-sm font-bold">
+                  {isId ? 'Belum Ada Dokumentasi' : 'No Documentation Yet'}
+                </p>
                 <p className="text-xs text-[var(--text-muted)]">
                   {isId
-                    ? 'Belum ada foto dokumentasi. Tambahkan foto keseruan pertandingan di atas.'
-                    : 'No documentation photos yet. Add photos of the match action above.'}
+                    ? 'Tambahkan foto keseruan pertandingan agar peserta dapat melihat dan mengunduhnya.'
+                    : 'Upload match photos so participants can view and download them.'}
                 </p>
-              )}
-            </div>
-          )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
-          {/* Fixed Tournament Bottom Tabs (Rounds / Leaderboard) */}
+      {/* Fixed Tournament Bottom Tabs (Rounds / Leaderboard / Documentation) */}
       <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border-warm)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
-        <div className="mx-auto grid h-16 max-w-2xl grid-cols-2 gap-2 px-4 py-2">
+        <div className="mx-auto grid h-16 max-w-2xl grid-cols-3 gap-1.5 px-3 py-2">
           <button
             type="button"
             onClick={() => {
               haptic();
               setActiveTab('rounds');
             }}
-            className={`flex items-center justify-center gap-2 rounded-2xl text-xs font-extrabold transition ${
+            className={`flex items-center justify-center gap-1.5 rounded-2xl text-xs font-extrabold transition ${
               activeTab === 'rounds'
                 ? 'bg-[var(--primary)] text-[#F7F2E7]'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
             }`}
           >
-            <Layers className="h-4 w-4" />
-            {isId ? 'Ronde' : 'Rounds'}
+            <Layers className="h-4 w-4 shrink-0" />
+            <span className="truncate">{isId ? 'Ronde' : 'Rounds'}</span>
           </button>
           <button
             type="button"
@@ -1809,14 +1770,40 @@ function TournamentDetailContent() {
               haptic();
               setActiveTab('leaderboard');
             }}
-            className={`flex items-center justify-center gap-2 rounded-2xl text-xs font-extrabold transition ${
+            className={`flex items-center justify-center gap-1.5 rounded-2xl text-xs font-extrabold transition ${
               activeTab === 'leaderboard'
                 ? 'bg-[var(--primary)] text-[#F7F2E7]'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
             }`}
           >
-            <Award className="h-4 w-4 text-[var(--gold)]" />
-            {isId ? 'Klasemen' : 'Leaderboard'}
+            <Award className="h-4 w-4 shrink-0 text-[var(--gold)]" />
+            <span className="truncate">{isId ? 'Klasemen' : 'Leaderboard'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              haptic();
+              setActiveTab('docs');
+            }}
+            className={`flex items-center justify-center gap-1.5 rounded-2xl text-xs font-extrabold transition ${
+              activeTab === 'docs'
+                ? 'bg-[var(--primary)] text-[#F7F2E7]'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
+            }`}
+          >
+            <Camera className="h-4 w-4 shrink-0" />
+            <span className="truncate">{isId ? 'Dokumentasi' : 'Documentation'}</span>
+            {tournament.photos && tournament.photos.length > 0 && (
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none font-bold ${
+                  activeTab === 'docs'
+                    ? 'bg-white/20 text-[#F7F2E7]'
+                    : 'bg-[var(--gold-soft)] text-[var(--primary)]'
+                }`}
+              >
+                {tournament.photos.length}
+              </span>
+            )}
           </button>
         </div>
       </nav>
