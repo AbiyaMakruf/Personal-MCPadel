@@ -142,14 +142,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }).catch(() => {});
   };
 
-  const syncUpdate = (t: Tournament) => {
+  const syncUpdate = (
+    t: Tournament,
+    expectedUpdatedAt?: string,
+    retryUpdater?: (serverLatest: Tournament) => Tournament,
+    allowRetry = true
+  ) => {
     fetch(`/api/tournaments/${t.id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tournament: t }),
+      body: JSON.stringify({ tournament: t, expectedUpdatedAt }),
       keepalive: true,
       cache: 'no-store',
-    }).catch(() => {});
+    })
+      .then(async (res) => {
+        if (res.status === 409) {
+          const data = await res.json().catch(() => null);
+          const serverTournament = data?.tournament as Tournament | undefined;
+          if (serverTournament) {
+            if (retryUpdater && allowRetry) {
+              const merged: Tournament = {
+                ...retryUpdater(serverTournament),
+                updatedAt: new Date().toISOString(),
+              };
+              replaceTournamentLocal(merged);
+              syncUpdate(merged, serverTournament.updatedAt, undefined, false);
+            } else {
+              replaceTournamentLocal(serverTournament);
+            }
+          }
+        }
+      })
+      .catch(() => {});
   };
 
   const syncDelete = (id: string) => {
@@ -173,8 +197,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateTournament = (id: string, updater: (prev: Tournament) => Tournament) => {
     const prev = tournamentsRef.current;
     let updatedItem: Tournament | null = null;
+    let previousUpdatedAt: string | undefined;
     const next = prev.map((t) => {
       if (t.id === id) {
+        previousUpdatedAt = t.updatedAt;
         updatedItem = { ...updater(t), updatedAt: new Date().toISOString() };
         return updatedItem;
       }
@@ -183,7 +209,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     tournamentsRef.current = next;
     saveTournaments(next);
     setTournaments(next);
-    if (updatedItem) syncUpdate(updatedItem);
+    if (updatedItem) syncUpdate(updatedItem, previousUpdatedAt, updater);
   };
 
   const replaceTournamentLocal = (incoming: Tournament) => {

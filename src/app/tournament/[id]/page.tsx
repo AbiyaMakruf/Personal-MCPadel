@@ -51,6 +51,7 @@ import SpinWheelModal from '@/components/SpinWheelModal';
 import SimulationModal from '@/components/SimulationModal';
 import ManageParticipantsModal from '@/components/ManageParticipantsModal';
 import PhotoLightboxModal from '@/components/PhotoLightboxModal';
+import DocPhotoThumb from '@/components/DocPhotoThumb';
 import PlayerAnalysisModal from '@/components/PlayerAnalysisModal';
 import {
   ExportExcelModal,
@@ -140,13 +141,37 @@ function TournamentDetailContent() {
       return;
     }
     if (remoteTournament && remoteTournament.id === id) {
+      const previousUpdatedAt = remoteTournament.updatedAt;
       const updated = { ...updater(remoteTournament), updatedAt: new Date().toISOString() };
       setRemoteTournament(updated);
       fetch(`/api/tournaments/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tournament: updated }),
-      }).catch(() => {});
+        body: JSON.stringify({ tournament: updated, expectedUpdatedAt: previousUpdatedAt }),
+        keepalive: true,
+        cache: 'no-store',
+      })
+        .then(async (res) => {
+          if (res.status === 409) {
+            const data = await res.json().catch(() => null);
+            const serverLatest = data?.tournament as Tournament | undefined;
+            if (serverLatest) {
+              const merged = { ...updater(serverLatest), updatedAt: new Date().toISOString() };
+              setRemoteTournament(merged);
+              fetch(`/api/tournaments/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  tournament: merged,
+                  expectedUpdatedAt: serverLatest.updatedAt,
+                }),
+                keepalive: true,
+                cache: 'no-store',
+              }).catch(() => {});
+            }
+          }
+        })
+        .catch(() => {});
     }
   };
 
@@ -1737,10 +1762,10 @@ function TournamentDetailContent() {
                       aria-label={`${isId ? 'Buka foto' : 'Open photo'} ${idx + 1}`}
                       className="block w-full cursor-pointer focus:outline-none"
                     >
-                      <img
+                      <DocPhotoThumb
                         src={src}
                         alt={`${isId ? 'Dokumentasi' : 'Doc'} ${idx + 1}`}
-                        className="h-32 w-full object-cover transition group-hover:scale-105"
+                        heightClass="h-32"
                       />
                     </button>
                     <button
@@ -2436,10 +2461,12 @@ function TournamentDetailContent() {
                 <div className="grid grid-cols-3 gap-1.5">
                   {pendingPhotos.map((src, i) => (
                     <div key={i} className="relative rounded-xl overflow-hidden">
-                      <img
+                      <DocPhotoThumb
                         src={src}
                         alt={`${isId ? 'Unggahan' : 'Upload'} ${i + 1}`}
-                        className="h-16 w-full object-cover"
+                        heightClass="h-16"
+                        sizes="110px"
+                        hoverZoom={false}
                       />
                       <button
                         type="button"

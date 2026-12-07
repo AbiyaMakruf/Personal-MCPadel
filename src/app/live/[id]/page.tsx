@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import PhotoLightboxModal from '@/components/PhotoLightboxModal';
+import DocPhotoThumb from '@/components/DocPhotoThumb';
 import PlayerAnalysisModal from '@/components/PlayerAnalysisModal';
 import { useApp } from '@/context/AppContext';
 import { decodeCompactLiveLink } from '@/lib/storage';
@@ -831,12 +832,12 @@ function LiveTournamentContent() {
                     type="button"
                     onClick={() => setLightboxPhotoIdx(idx)}
                     aria-label={`${isId ? 'Buka foto' : 'Open photo'} ${idx + 1}`}
-                    className="group overflow-hidden rounded-2xl border border-[var(--border-warm)] cursor-pointer focus:outline-none"
+                    className="group block w-full overflow-hidden rounded-2xl border border-[var(--border-warm)] cursor-pointer focus:outline-none"
                   >
-                    <img
+                    <DocPhotoThumb
                       src={src}
                       alt={`${isId ? 'Dokumentasi' : 'Doc'} ${idx + 1}`}
-                      className="h-32 w-full object-cover transition group-hover:scale-105"
+                      heightClass="h-32"
                     />
                   </button>
                 ))}

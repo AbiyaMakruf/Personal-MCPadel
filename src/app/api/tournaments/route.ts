@@ -50,8 +50,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ configured: false, saved: true, fallback: 'memory' });
   }
   try {
-    const saved = await dbUpsertTournament(body.tournament);
-    if (!saved) return NextResponse.json({ configured: true, saved: false, deleted: true });
+    const result = await dbUpsertTournament(body.tournament);
+    if (result.status === 'deleted') {
+      return NextResponse.json({ configured: true, saved: false, deleted: true });
+    }
     return NextResponse.json({ configured: true, saved: true });
   } catch (err) {
     console.error('POST /api/tournaments error:', err);

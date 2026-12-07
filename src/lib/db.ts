@@ -126,11 +126,34 @@ export async function dbGetTournament(id: string): Promise<Tournament | null> {
   return rows[0].data as Tournament;
 }
 
-/** Returns false (and writes nothing) when the tournament was deleted (tombstoned). */
-export async function dbUpsertTournament(tournament: Tournament): Promise<boolean> {
+export type UpsertTournamentResult =
+  | { status: 'saved' }
+  | { status: 'deleted' }
+  | { status: 'conflict'; serverTournament: Tournament };
+
+/**
+ * Upserts a tournament into Neon Postgres.
+ * Rejects writes for deleted (tombstoned) IDs and enforces optimistic locking when expectedUpdatedAt is supplied.
+ */
+export async function dbUpsertTournament(
+  tournament: Tournament,
+  expectedUpdatedAt?: string
+): Promise<UpsertTournamentResult> {
   await ensureSchema();
   const sql = getSql();
-  if (await dbIsDeleted(tournament.id)) return false;
+  if (await dbIsDeleted(tournament.id)) return { status: 'deleted' };
+
+  if (expectedUpdatedAt) {
+    const existing = await dbGetTournament(tournament.id);
+    if (existing?.updatedAt) {
+      const serverMs = Date.parse(existing.updatedAt);
+      const expectedMs = Date.parse(expectedUpdatedAt);
+      if (!Number.isNaN(serverMs) && !Number.isNaN(expectedMs) && serverMs > expectedMs) {
+        return { status: 'conflict', serverTournament: existing };
+      }
+    }
+  }
+
   const payload = JSON.stringify(tournament);
   await sql`
     INSERT INTO tournaments (id, data, updated_at)
@@ -138,7 +161,7 @@ export async function dbUpsertTournament(tournament: Tournament): Promise<boolea
     ON CONFLICT (id)
     DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()
   `;
-  return true;
+  return { status: 'saved' };
 }
 
 export async function dbDeleteTournament(id: string): Promise<void> {
