@@ -30,6 +30,7 @@ import {
   ListChecks,
   Loader2,
   Lock,
+  Minus,
   MoreVertical,
   Plus,
   RefreshCw,
@@ -210,7 +211,10 @@ function TournamentDetailContent() {
   const [showDuplicateConfirm, setShowDuplicateConfirm] = useState(false);
   const [duplicateName, setDuplicateName] = useState('');
   const [showMoreRounds, setShowMoreRounds] = useState(false);
-  const [customRoundsCount, setCustomRoundsCount] = useState(2);
+  const [customRoundsInput, setCustomRoundsInput] = useState('2');
+  const parsedCustomRounds =
+    customRoundsInput === '' ? 0 : Math.min(20, parseInt(customRoundsInput, 10) || 0);
+  const isValidCustomRounds = parsedCustomRounds >= 1;
   const [showEditDetails, setShowEditDetails] = useState(false);
   const [editName, setEditName] = useState('');
   const [editTiebreaker, setEditTiebreaker] = useState<TiebreakingRule>('allow_tied');
@@ -1974,56 +1978,134 @@ function TournamentDetailContent() {
         />
       )}
 
-      {/* + More Rounds Modal (Custom Extra Rounds PRO) */}
+      {/* + More Rounds Modal (Custom Extra Rounds) */}
       {showMoreRounds && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
-          <div className="w-full max-w-sm rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 space-y-4 animate-mc-pop">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-xs p-0 sm:p-4">
+          <div className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 space-y-4 shadow-2xl animate-mc-pop">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-lg font-extrabold text-[var(--primary)]">
                 {isId ? 'Tambah Ronde Lagi?' : 'Generate More Rounds?'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowMoreRounds(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-elevated)]"
+                aria-label={isId ? 'Tutup' : 'Close'}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-muted)]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="rounded-2xl border border-[var(--gold)]/60 bg-[var(--gold-soft)]/40 p-3.5 space-y-2">
-              <div className="text-xs font-extrabold text-[var(--primary)]">
-                {isId ? 'Ronde Tambahan Kustom' : 'Custom Extra Rounds'}
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium">
-                  {isId ? 'Jumlah ronde yang ditambahkan' : 'Number of rounds to add'}
+            <div className="rounded-2xl border border-[var(--gold)]/60 bg-[var(--gold-soft)]/35 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-[var(--primary)]">
+                  {isId ? 'Jumlah ronde ditambahkan' : 'Number of rounds to add'}
                 </span>
-                <input
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={customRoundsCount}
-                  onChange={(e) => setCustomRoundsCount(Math.max(1, Number(e.target.value)))}
-                  className="w-16 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] px-2 py-1 text-center font-bold"
-                />
+                <span className="rounded-full bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-muted)]">
+                  1–20
+                </span>
               </div>
+
+              {/* Mobile-friendly - / Input / + Stepper */}
+              <div className="flex items-center justify-center gap-3">
+                <button
+                  type="button"
+                  disabled={parsedCustomRounds <= 0}
+                  onClick={() => {
+                    haptic();
+                    setCustomRoundsInput(String(Math.max(0, parsedCustomRounds - 1)));
+                  }}
+                  aria-label={isId ? 'Kurangi jumlah ronde' : 'Decrease rounds'}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface)] text-[var(--primary)] shadow-2xs active:scale-95 disabled:opacity-40 disabled:pointer-events-none transition"
+                >
+                  <Minus className="h-4 w-4" />
+                </button>
+
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={customRoundsInput}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/[^0-9]/g, '');
+                    if (digits === '') {
+                      setCustomRoundsInput('');
+                      return;
+                    }
+                    const clamped = Math.min(20, parseInt(digits, 10) || 0);
+                    setCustomRoundsInput(String(clamped));
+                  }}
+                  aria-label={isId ? 'Jumlah ronde yang ditambahkan' : 'Number of rounds to add'}
+                  placeholder="0"
+                  className="h-11 w-20 rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface)] px-2 text-center font-display text-base font-extrabold text-[var(--primary)] outline-none focus:border-[var(--primary)]"
+                />
+
+                <button
+                  type="button"
+                  disabled={parsedCustomRounds >= 20}
+                  onClick={() => {
+                    haptic();
+                    setCustomRoundsInput(String(Math.min(20, parsedCustomRounds + 1)));
+                  }}
+                  aria-label={isId ? 'Tambah jumlah ronde' : 'Increase rounds'}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface)] text-[var(--primary)] shadow-2xs active:scale-95 disabled:opacity-40 disabled:pointer-events-none transition"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* 1-tap quick preset chips */}
+              <div className="flex items-center justify-center gap-1.5 pt-0.5">
+                {[1, 2, 3, 5, 8].map((n) => {
+                  const selected = parsedCustomRounds === n;
+                  return (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => {
+                        haptic();
+                        setCustomRoundsInput(String(n));
+                      }}
+                      className={`min-w-9 rounded-xl border px-2.5 py-1.5 text-xs font-extrabold transition ${
+                        selected
+                          ? 'border-[var(--primary)] bg-[var(--primary)] text-[#F7F2E7] shadow-2xs'
+                          : 'border-[var(--border-warm)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--primary)]'
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {!isValidCustomRounds && (
+                <p className="rounded-xl bg-[var(--danger-soft)] px-3 py-1.5 text-center text-[11px] font-semibold text-[var(--danger)]">
+                  {isId ? 'Minimal 1 ronde untuk ditambahkan.' : 'Enter at least 1 round to add.'}
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                onClick={() => handleAddExtraRounds(1)}
+                onClick={() => setShowMoreRounds(false)}
                 className="rounded-2xl border border-[var(--border-warm)] py-3 text-xs font-bold"
               >
-                {isId ? '+1 Ronde (Konfirmasi)' : '+1 Round (Confirm)'}
+                {isId ? 'Batal' : 'Cancel'}
               </button>
               <button
                 type="button"
-                onClick={() => handleAddExtraRounds(customRoundsCount)}
-                className="rounded-2xl bg-[var(--primary)] py-3 text-xs font-bold text-[#F7F2E7]"
+                disabled={!isValidCustomRounds}
+                onClick={() => handleAddExtraRounds(parsedCustomRounds)}
+                className="rounded-2xl bg-[var(--primary)] py-3 text-xs font-bold text-[#F7F2E7] disabled:opacity-40 disabled:pointer-events-none transition"
               >
-                {isId ? `Tambah ${customRoundsCount} Ronde` : `Add ${customRoundsCount} Rounds`}
+                {isValidCustomRounds
+                  ? isId
+                    ? `Tambah ${parsedCustomRounds} Ronde`
+                    : `Add ${parsedCustomRounds} ${parsedCustomRounds === 1 ? 'Round' : 'Rounds'}`
+                  : isId
+                  ? 'Tambah Ronde'
+                  : 'Add Rounds'}
               </button>
             </div>
           </div>
