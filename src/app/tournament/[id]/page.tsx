@@ -69,7 +69,7 @@ import {
   generateRounds,
   getFormatDef,
   isDynamicRankingFormat,
-  reshuffleRoundSmart,
+  reshuffleTournamentRounds,
   uid,
 } from '@/lib/matchmaker';
 import { LeaderboardEntry, Match, Round, TiebreakingRule, Tournament } from '@/types/tournament';
@@ -482,19 +482,30 @@ function TournamentDetailContent() {
     });
   };
 
-  const handleReshuffleRound = (roundId: string) => {
-    if (isFinished) return;
+  const hasTournamentStarted = tournament.rounds.some((r) =>
+    r.matches.some((m) => m.finished || m.scoreA > 0 || m.scoreB > 0)
+  );
+  const canReshuffleTournament = !isFinished && !hasTournamentStarted;
+
+  const handleReshuffleRound = () => {
+    if (!canReshuffleTournament) return;
     haptic();
     updateTournament(tournament.id, (prev) => {
       if (prev.status === 'finished') return prev;
-      const target = prev.rounds.find((r) => r.id === roundId);
-      if (!target) return prev;
-      const reshuffled = reshuffleRoundSmart(prev, target);
+      const started = prev.rounds.some((r) =>
+        r.matches.some((m) => m.finished || m.scoreA > 0 || m.scoreB > 0)
+      );
+      if (started) return prev;
+      const nextRounds = reshuffleTournamentRounds(prev);
       return {
         ...prev,
-        rounds: prev.rounds.map((r) => (r.id === roundId ? reshuffled : r)),
+        rounds: nextRounds,
         logs: [
-          appendLog(isId ? `Mengacak ulang Ronde #${target.number}.` : `Reshuffled Round #${target.number}.`),
+          appendLog(
+            isId
+              ? 'Mengacak ulang seluruh jadwal ronde turnamen.'
+              : 'Reshuffled all tournament rounds.'
+          ),
           ...prev.logs,
         ],
       };
@@ -972,11 +983,20 @@ function TournamentDetailContent() {
             </button>
             <button
               type="button"
+              disabled={!canReshuffleTournament}
+              title={
+                !canReshuffleTournament
+                  ? isId
+                    ? 'Acak ulang hanya tersedia sebelum ronde pertama dimulai'
+                    : 'Reshuffle is only available before Round 1 starts'
+                  : undefined
+              }
               onClick={() => {
+                if (!canReshuffleTournament) return;
                 haptic();
                 setReshuffleTargetRound(round);
               }}
-              className="flex items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface)] py-2.5 text-xs font-bold hover:bg-[var(--bg-elevated)]"
+              className="flex items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface)] py-2.5 text-xs font-bold hover:bg-[var(--bg-elevated)] disabled:opacity-40 disabled:pointer-events-none transition"
             >
               <RefreshCw className="h-3.5 w-3.5 text-[var(--gold)]" />
               {isId ? 'Acak Ulang' : 'Reshuffle'}
@@ -2925,14 +2945,12 @@ function TournamentDetailContent() {
                 id="reshuffle-confirm-title"
                 className="font-display text-lg font-extrabold text-[var(--primary)]"
               >
-                {isId
-                  ? `Acak Ulang ${formatRoundLabel(reshuffleTargetRound, true)}?`
-                  : `Reshuffle ${formatRoundLabel(reshuffleTargetRound, false)}?`}
+                {isId ? 'Acak Ulang Turnamen?' : 'Reshuffle Tournament?'}
               </h3>
               <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                 {isId
-                  ? `Susunan pasangan dan lawan di ${formatRoundLabel(reshuffleTargetRound, true)} akan diacak ulang. Yakin ingin melanjutkan?`
-                  : `Player pairings and matchups in ${formatRoundLabel(reshuffleTargetRound, false)} will be randomized again. Are you sure you want to continue?`}
+                  ? 'Susunan pasangan, lawan, dan giliran istirahat di seluruh ronde akan diacak ulang agar tetap seimbang. Yakin ingin melanjutkan?'
+                  : 'Player pairings, matchups, and rest rotation across all rounds will be reshuffled cleanly. Are you sure you want to continue?'}
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2.5">
@@ -2946,7 +2964,7 @@ function TournamentDetailContent() {
               <button
                 type="button"
                 onClick={() => {
-                  handleReshuffleRound(reshuffleTargetRound.id);
+                  handleReshuffleRound();
                   setReshuffleTargetRound(null);
                 }}
                 className="rounded-2xl bg-[var(--primary)] py-2.5 text-xs font-bold text-[#F7F2E7]"

@@ -1553,6 +1553,52 @@ export function generateGroupKnockoutPhase(tournament: Tournament): Round[] {
 }
 
 /**
+ * Reshuffle all tournament rounds together (only allowed before any match score is entered).
+ * Re-randomizes participants and regenerates all rounds from scratch so rest rotation
+ * (e.g. every player resting once in 5-player Americano) and pairing balance stay intact.
+ */
+export function reshuffleTournamentRounds(tournament: Tournament): Round[] {
+  const hasStarted = tournament.rounds.some((r) =>
+    r.matches.some((m) => m.finished || m.scoreA > 0 || m.scoreB > 0)
+  );
+  if (hasStarted) return tournament.rounds;
+
+  const roundSig = (r: Round | undefined): string => {
+    if (!r) return '';
+    const matchPart = r.matches
+      .map((m) => [[...m.sideA].sort().join('+'), [...m.sideB].sort().join('+')].sort().join('vs'))
+      .sort()
+      .join('|');
+    const restPart = [...r.restingIds].sort().join(',');
+    return `${matchPart}#${restPart}`;
+  };
+
+  const origSig = roundSig(tournament.rounds[0]);
+  const totalRounds = Math.max(1, tournament.rounds.length);
+  let lastGenerated = tournament.rounds;
+
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const candidate: Tournament = {
+      ...tournament,
+      participants: shuffleArray(tournament.participants),
+      settings: {
+        ...tournament.settings,
+        initialPlayerOrder: 'randomize',
+      },
+    };
+    const nextRounds = generateRounds(candidate, totalRounds, []);
+    if (nextRounds.length > 0) {
+      lastGenerated = nextRounds;
+      if (roundSig(nextRounds[0]) !== origSig) {
+        return nextRounds;
+      }
+    }
+  }
+
+  return lastGenerated;
+}
+
+/**
  * Fairly & constraint-safely reshuffle an unscored round in-place (preserving Late/Catch-Up fairness, Club & Mix rules).
  */
 export function reshuffleRoundSmart(tournament: Tournament, targetRound: Round): Round {
