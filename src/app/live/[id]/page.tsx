@@ -14,6 +14,7 @@ import {
   ChevronUp,
   ExternalLink,
   EyeOff,
+  Info,
   Instagram,
   Layers,
   LayoutList,
@@ -27,6 +28,7 @@ import AppShell from '@/components/AppShell';
 import PhotoLightboxModal from '@/components/PhotoLightboxModal';
 import DocPhotoThumb from '@/components/DocPhotoThumb';
 import PlayerAnalysisModal from '@/components/PlayerAnalysisModal';
+import TournamentInfoModal from '@/components/TournamentInfoModal';
 import { useApp } from '@/context/AppContext';
 import { decodeCompactLiveLink } from '@/lib/storage';
 import { computeLeaderboard, formatRoundLabel, getFormatDef } from '@/lib/matchmaker';
@@ -51,6 +53,7 @@ function LiveTournamentContent() {
   const [selectedAnalysisEntry, setSelectedAnalysisEntry] = useState<LeaderboardEntry | null>(
     null
   );
+  const [showInfo, setShowInfo] = useState(false);
 
   const pickActiveRoundIdx = (t: Tournament) => {
     if (!t.rounds || t.rounds.length === 0) return 0;
@@ -173,6 +176,14 @@ function LiveTournamentContent() {
       publicMode
       rightActions={
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowInfo(true)}
+            aria-label={isId ? 'Info turnamen' : 'Tournament info'}
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] text-[var(--primary)]"
+          >
+            <Info className="h-3.5 w-3.5" />
+          </button>
           <button
             type="button"
             onClick={() => fetchLatestTournament(true)}
@@ -1002,6 +1013,10 @@ function LiveTournamentContent() {
           entry={selectedAnalysisEntry}
           onClose={() => setSelectedAnalysisEntry(null)}
         />
+      )}
+
+      {showInfo && (
+        <TournamentInfoModal tournament={tournament} onClose={() => setShowInfo(false)} />
       )}
     </AppShell>
   );

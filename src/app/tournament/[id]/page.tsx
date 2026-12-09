@@ -54,6 +54,7 @@ import ManageParticipantsModal from '@/components/ManageParticipantsModal';
 import PhotoLightboxModal from '@/components/PhotoLightboxModal';
 import DocPhotoThumb from '@/components/DocPhotoThumb';
 import PlayerAnalysisModal from '@/components/PlayerAnalysisModal';
+import TournamentInfoModal from '@/components/TournamentInfoModal';
 import {
   ExportExcelModal,
   ExportPdfModal,
@@ -218,6 +219,11 @@ function TournamentDetailContent() {
   const [showEditDetails, setShowEditDetails] = useState(false);
   const [editName, setEditName] = useState('');
   const [editTiebreaker, setEditTiebreaker] = useState<TiebreakingRule>('allow_tied');
+  const [editDisableCompensation, setEditDisableCompensation] = useState(false);
+  const [editNormalMode, setEditNormalMode] = useState<'first_to' | 'total_of'>('first_to');
+  const [editNormalTarget, setEditNormalTarget] = useState(4);
+  const [editPointsPerMatch, setEditPointsPerMatch] = useState<number | 'unlimited'>(21);
+  const [showEditConfirm, setShowEditConfirm] = useState(false);
   const [customizeRoundId, setCustomizeRoundId] = useState<string | null>(null);
   const [selectedAnalysisEntry, setSelectedAnalysisEntry] = useState<LeaderboardEntry | null>(
     null
@@ -1012,11 +1018,20 @@ function TournamentDetailContent() {
   const menuItems = [
     { label: isId ? 'Info Turnamen' : 'Info', icon: Info, action: () => setShowInfo(true) },
     {
-      label: isId ? 'Ubah Nama' : 'Edit',
+      label: isId ? 'Ubah Detail' : 'Edit',
       icon: Edit3,
       action: () => {
+        const currentNormalRule = tournament.settings.normalScoringRule || {
+          mode: 'first_to' as const,
+          target: 4,
+        };
         setEditName(tournament.name);
         setEditTiebreaker(tournament.settings.tiebreakingRule);
+        setEditDisableCompensation(Boolean(tournament.settings.disableCompensationPoints));
+        setEditNormalMode(currentNormalRule.mode);
+        setEditNormalTarget(currentNormalRule.target);
+        setEditPointsPerMatch(tournament.settings.pointsPerMatch);
+        setShowEditConfirm(false);
         setShowEditDetails(true);
       },
     },
@@ -2259,168 +2274,478 @@ function TournamentDetailContent() {
 
       {/* Info Modal */}
       {showInfo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
-          <div className="w-full max-w-sm rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 space-y-3 animate-mc-pop">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold">
-                {isId ? 'Info Turnamen' : 'Tournament Info'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowInfo(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-elevated)]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="space-y-2 text-xs">
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">Format</span>
-                <span className="font-bold">{formatDef.name}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">
-                  {isId ? 'Sistem Skor' : 'Scoring'}
-                </span>
-                <span className="font-bold">
-                  {tournament.scoringType === 'points'
-                    ? isId
-                      ? 'Poin'
-                      : 'Points'
-                    : tournament.scoringType === 'normal'
-                    ? isId
-                      ? 'Skor Normal'
-                      : 'Normal Scoring'
-                    : isId
-                    ? 'Game & Set'
-                    : 'Games & Sets'}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">
-                  {isId ? 'Urutkan Berdasarkan' : 'Sort By'}
-                </span>
-                <span className="font-bold">
-                  {tournament.settings.sortLeaderboardBy === 'wins'
-                    ? isId
-                      ? 'Kemenangan'
-                      : 'Wins'
-                    : isId
-                    ? 'Poin'
-                    : 'Points'}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">
-                  {isId ? 'Aturan Seri' : 'Tiebreaker'}
-                </span>
-                <span className="font-bold">
-                  {tournament.settings.tiebreakingRule === 'allow_tied'
-                    ? isId
-                      ? 'Peringkat seri sama'
-                      : 'Allow tied ranks'
-                    : tournament.settings.tiebreakingRule === 'skip_after_tied'
-                    ? isId
-                      ? 'Lompati setelah seri'
-                      : 'Skip after tied'
-                    : isId
-                    ? 'Tanpa seri (H2H)'
-                    : 'No tied ranks'}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)]">
-                  {isId ? 'Klasemen Privat' : 'Private Leaderboard'}
-                </span>
-                <span className="font-bold">
-                  {tournament.settings.hidePublicLeaderboard
-                    ? isId
-                      ? 'Ya'
-                      : 'Yes'
-                    : isId
-                    ? 'Tidak'
-                    : 'No'}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
+        <TournamentInfoModal tournament={tournament} onClose={() => setShowInfo(false)} />
       )}
 
-      {/* Edit Name & Tiebreaker Modal */}
-      {showEditDetails && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
-          <div className="w-full max-w-sm rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 space-y-4 animate-mc-pop">
-            <h3 className="font-display text-lg font-bold">
-              {isId ? 'Ubah Detail Turnamen' : 'Edit Tournament'}
-            </h3>
-            <div className="space-y-3">
-              <div>
-                <label className="text-[11px] font-bold uppercase text-[var(--text-muted)]">
-                  {isId ? 'Nama Turnamen' : 'Tournament Name'}
-                </label>
-                <input
-                  type="text"
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] px-3.5 py-2.5 text-sm font-semibold outline-none"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-bold uppercase text-[var(--text-muted)]">
-                  {isId ? 'Aturan Seri (Tiebreaker)' : 'Tiebreaking Rule'}
-                </label>
-                <SelectField
-                  wrapperClassName="mt-1"
-                  value={editTiebreaker}
-                  onChange={(e) => setEditTiebreaker(e.target.value as TiebreakingRule)}
-                  className="w-full rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] px-3 py-2.5 text-xs font-semibold outline-none"
-                >
-                  <option value="allow_tied">
-                    {isId ? 'Peringkat seri sama (1, 2, 2, 3...)' : 'Allow tied ranks (1, 2, 2, 3...)'}
-                  </option>
-                  <option value="skip_after_tied">
-                    {isId
-                      ? 'Lompati setelah seri (1, 2, 2, 4...)'
-                      : 'Skip after tied ranks (1, 2, 2, 4...)'}
-                  </option>
-                  <option value="no_tied">
-                    {isId
-                      ? 'Tanpa seri (H2H & selisih skor)'
-                      : 'No tied ranks (H2H & diff)'}
-                  </option>
-                </SelectField>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setShowEditDetails(false)}
-                className="rounded-xl border border-[var(--border-warm)] py-2.5 text-xs font-bold"
-              >
-                {isId ? 'Batal' : 'Cancel'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  updateTournament(tournament.id, (prev) => ({
-                    ...prev,
-                    name: editName.trim() ? editName.trim() : prev.name,
-                    settings: {
-                      ...prev.settings,
-                      tiebreakingRule: editTiebreaker,
+      {/* Edit Tournament Details & Settings Modal */}
+      {showEditDetails && (() => {
+        const currentNormal = tournament.settings.normalScoringRule || {
+          mode: 'first_to' as const,
+          target: 4,
+        };
+        const hasAnyFinishedMatch = tournament.rounds.some((r) =>
+          r.matches.some((m) => m.finished)
+        );
+        const currentDisableComp = Boolean(tournament.settings.disableCompensationPoints);
+        const tiebreakerChanged = editTiebreaker !== tournament.settings.tiebreakingRule;
+        const compensationChanged = editDisableCompensation !== currentDisableComp;
+        const scoringRuleChanged =
+          tournament.scoringType === 'normal'
+            ? editNormalMode !== currentNormal.mode || editNormalTarget !== currentNormal.target
+            : tournament.scoringType === 'points'
+            ? editPointsPerMatch !== tournament.settings.pointsPerMatch
+            : false;
+        const anyRuleChanged =
+          !isFinished && (tiebreakerChanged || compensationChanged || scoringRuleChanged);
+
+        const formatTiebreaker = (rule: TiebreakingRule) =>
+          rule === 'allow_tied'
+            ? isId
+              ? 'Peringkat seri sama'
+              : 'Allow tied ranks'
+            : rule === 'skip_after_tied'
+            ? isId
+              ? 'Lompati setelah seri'
+              : 'Skip after tied'
+            : isId
+            ? 'Tanpa seri (H2H)'
+            : 'No tied ranks';
+
+        const formatNormalRule = (mode: 'first_to' | 'total_of', target: number) =>
+          mode === 'first_to' ? `First to ${target}` : `Total of ${target}`;
+
+        const formatPointsTarget = (pts: number | 'unlimited') =>
+          pts === 'unlimited'
+            ? isId
+              ? 'Tidak Ditentukan'
+              : 'Undefined'
+            : `${pts} ${isId ? 'Poin' : 'Pts'}`;
+
+        const changeSummaries: { label: string; from: string; to: string }[] = [];
+        if (tiebreakerChanged) {
+          changeSummaries.push({
+            label: isId ? 'Aturan Seri' : 'Tiebreaker',
+            from: formatTiebreaker(tournament.settings.tiebreakingRule),
+            to: formatTiebreaker(editTiebreaker),
+          });
+        }
+        if (compensationChanged) {
+          changeSummaries.push({
+            label: isId ? 'Kompensasi Poin (+M)' : 'Compensation Points (+M)',
+            from: !currentDisableComp ? (isId ? 'Aktif' : 'Enabled') : isId ? 'Nonaktif' : 'Disabled',
+            to: !editDisableCompensation
+              ? isId
+                ? 'Aktif'
+                : 'Enabled'
+              : isId
+              ? 'Nonaktif'
+              : 'Disabled',
+          });
+        }
+        if (scoringRuleChanged) {
+          if (tournament.scoringType === 'normal') {
+            changeSummaries.push({
+              label: isId ? 'Aturan Skor Normal' : 'Normal Scoring Rule',
+              from: formatNormalRule(currentNormal.mode, currentNormal.target),
+              to: formatNormalRule(editNormalMode, editNormalTarget),
+            });
+          } else if (tournament.scoringType === 'points') {
+            changeSummaries.push({
+              label: isId ? 'Poin per Match' : 'Points per Match',
+              from: formatPointsTarget(tournament.settings.pointsPerMatch),
+              to: formatPointsTarget(editPointsPerMatch),
+            });
+          }
+        }
+
+        const commitEditDetails = () => {
+          const trimmedName = editName.trim() ? editName.trim() : tournament.name;
+          const logParts: string[] = [];
+          if (trimmedName !== tournament.name) {
+            logParts.push(
+              isId
+                ? `Nama: "${tournament.name}" → "${trimmedName}"`
+                : `Name: "${tournament.name}" → "${trimmedName}"`
+            );
+          }
+          for (const item of changeSummaries) {
+            logParts.push(`${item.label}: ${item.from} → ${item.to}`);
+          }
+
+          updateTournament(tournament.id, (prev) => ({
+            ...prev,
+            name: trimmedName,
+            settings: isFinished
+              ? prev.settings
+              : {
+                  ...prev.settings,
+                  tiebreakingRule: editTiebreaker,
+                  disableCompensationPoints: editDisableCompensation,
+                  ...(prev.scoringType === 'normal'
+                    ? {
+                        normalScoringRule: {
+                          mode: editNormalMode,
+                          target: editNormalTarget,
+                        },
+                      }
+                    : {}),
+                  ...(prev.scoringType === 'points'
+                    ? {
+                        pointsPerMatch: editPointsPerMatch,
+                      }
+                    : {}),
+                },
+            logs:
+              logParts.length > 0
+                ? [
+                    {
+                      id: uid('log'),
+                      timestamp: new Date().toISOString(),
+                      message: isId
+                        ? `Pengaturan turnamen diperbarui (${logParts.join('; ')})`
+                        : `Tournament settings updated (${logParts.join('; ')})`,
                     },
-                  }));
-                  setShowEditDetails(false);
-                }}
-                className="rounded-xl bg-[var(--primary)] py-2.5 text-xs font-bold text-[#F7F2E7]"
-              >
-                {isId ? 'Simpan' : 'Save'}
-              </button>
+                    ...prev.logs,
+                  ]
+                : prev.logs,
+          }));
+          haptic([10, 20]);
+          setShowEditConfirm(false);
+          setShowEditDetails(false);
+        };
+
+        return (
+          <>
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
+              <div className="w-full max-w-sm max-h-[85dvh] overflow-y-auto rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 space-y-4 animate-mc-pop">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display text-lg font-bold">
+                    {isId ? 'Ubah Detail Turnamen' : 'Edit Tournament'}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowEditDetails(false)}
+                    aria-label={isId ? 'Tutup' : 'Close'}
+                    className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-elevated)]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-3.5">
+                  <div>
+                    <label className="text-[11px] font-bold uppercase text-[var(--text-muted)]">
+                      {isId ? 'Nama Turnamen' : 'Tournament Name'}
+                    </label>
+                    <input
+                      type="text"
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] px-3.5 py-2.5 text-base font-semibold outline-none"
+                    />
+                  </div>
+
+                  {isFinished ? (
+                    <div className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] p-3 text-xs text-[var(--text-secondary)]">
+                      {isId
+                        ? 'Aturan skor, kompensasi poin, dan tiebreaker dikunci karena turnamen sudah selesai. Hanya nama turnamen yang dapat diubah.'
+                        : 'Scoring rules, compensation points, and tiebreaker are locked because this tournament is finished. Only the tournament name can be edited.'}
+                    </div>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="text-[11px] font-bold uppercase text-[var(--text-muted)]">
+                          {isId ? 'Aturan Seri (Tiebreaker)' : 'Tiebreaking Rule'}
+                        </label>
+                        <SelectField
+                          wrapperClassName="mt-1"
+                          value={editTiebreaker}
+                          onChange={(e) => setEditTiebreaker(e.target.value as TiebreakingRule)}
+                          className="w-full rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] px-3 py-2.5 text-xs font-semibold outline-none"
+                        >
+                          <option value="allow_tied">
+                            {isId
+                              ? 'Peringkat seri sama (1, 2, 2, 3...)'
+                              : 'Allow tied ranks (1, 2, 2, 3...)'}
+                          </option>
+                          <option value="skip_after_tied">
+                            {isId
+                              ? 'Lompati setelah seri (1, 2, 2, 4...)'
+                              : 'Skip after tied ranks (1, 2, 2, 4...)'}
+                          </option>
+                          <option value="no_tied">
+                            {isId
+                              ? 'Tanpa seri (H2H & selisih skor)'
+                              : 'No tied ranks (H2H & diff)'}
+                          </option>
+                        </SelectField>
+                      </div>
+
+                      {/* Compensation Points (+M) Toggle */}
+                      <div className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] p-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[var(--text-primary)]">
+                              {isId ? 'Kompensasi Poin (+M)' : 'Compensation Points (+M)'}
+                            </p>
+                            <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-muted)]">
+                              {isId
+                                ? 'Beri poin rata-rata untuk pemain yang mendapat rest agar adil.'
+                                : 'Grant average points to resting players for fair standings.'}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={!editDisableCompensation}
+                            aria-label={
+                              isId ? 'Aktifkan Kompensasi Poin' : 'Enable Compensation Points'
+                            }
+                            onClick={() => {
+                              haptic();
+                              setEditDisableCompensation((v) => !v);
+                            }}
+                            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition ${
+                              !editDisableCompensation
+                                ? 'bg-[var(--primary)]'
+                                : 'bg-[var(--border-warm)]'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-6 w-6 rounded-full bg-white shadow transition-transform ${
+                                !editDisableCompensation ? 'translate-x-5' : 'translate-x-0'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                        <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--primary)]">
+                          {!editDisableCompensation
+                            ? isId
+                              ? 'Status: Aktif (Leaderboard langsung hitung ulang)'
+                              : 'Status: Enabled (Recalculates leaderboard immediately)'
+                            : isId
+                            ? 'Status: Nonaktif (Tanpa +M)'
+                            : 'Status: Disabled (No +M)'}
+                        </p>
+                      </div>
+
+                      {/* Scoring Rule (Normal or Points) */}
+                      {tournament.scoringType === 'normal' && (
+                        <div className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] p-3 space-y-2.5">
+                          <label className="block text-[11px] font-bold uppercase text-[var(--text-muted)]">
+                            {isId ? 'Aturan Skor Normal' : 'Normal Scoring Rule'}
+                          </label>
+                          <SelectField
+                            aria-label={isId ? 'Mode Skor Normal' : 'Normal Scoring Rule Mode'}
+                            value={editNormalMode}
+                            onChange={(e) => {
+                              haptic();
+                              setEditNormalMode(e.target.value as 'first_to' | 'total_of');
+                            }}
+                            className="w-full rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] px-3 py-2.5 text-xs font-bold outline-none"
+                          >
+                            <option value="first_to">
+                              {isId ? 'First to (Kejar Poin)' : 'First to (Target Wins)'}
+                            </option>
+                            <option value="total_of">
+                              {isId ? 'Total of (Jumlah Game)' : 'Total of (Fixed Games)'}
+                            </option>
+                          </SelectField>
+
+                          <div className="flex items-center justify-between rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] px-3 py-1.5">
+                            <span className="text-[11px] font-bold text-[var(--text-muted)]">
+                              Target
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                aria-label={
+                                  isId ? 'Kurangi Target Skor Normal' : 'Decrease Normal Target'
+                                }
+                                onClick={() => {
+                                  haptic();
+                                  setEditNormalTarget((t) => Math.max(1, t - 1));
+                                }}
+                                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] active:scale-95 transition"
+                              >
+                                <Minus className="h-3.5 w-3.5" />
+                              </button>
+                              <span className="w-6 text-center font-display text-base font-extrabold text-[var(--primary)]">
+                                {editNormalTarget}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={
+                                  isId ? 'Tambah Target Skor Normal' : 'Increase Normal Target'
+                                }
+                                onClick={() => {
+                                  haptic();
+                                  setEditNormalTarget((t) => Math.min(12, t + 1));
+                                }}
+                                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--primary)] text-[#F7F2E7] active:scale-95 transition"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {tournament.scoringType === 'points' && (
+                        <div>
+                          <label className="text-[11px] font-bold uppercase text-[var(--text-muted)]">
+                            {isId ? 'Poin per Match' : 'Points per Match'}
+                          </label>
+                          <SelectField
+                            wrapperClassName="mt-1"
+                            value={String(editPointsPerMatch)}
+                            onChange={(e) => {
+                              haptic();
+                              setEditPointsPerMatch(
+                                e.target.value === 'unlimited'
+                                  ? 'unlimited'
+                                  : Number(e.target.value)
+                              );
+                            }}
+                            className="w-full rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] px-3 py-2.5 text-xs font-semibold outline-none"
+                          >
+                            <option value="16">{isId ? '16 Poin' : '16 Points'}</option>
+                            <option value="21">{isId ? '21 Poin' : '21 Points'}</option>
+                            <option value="24">{isId ? '24 Poin' : '24 Points'}</option>
+                            <option value="32">{isId ? '32 Poin' : '32 Points'}</option>
+                            <option value="unlimited">
+                              {isId ? 'Jumlah Tidak Ditentukan' : 'Undefined Amount'}
+                            </option>
+                          </SelectField>
+                        </div>
+                      )}
+
+                      {hasAnyFinishedMatch && scoringRuleChanged && (
+                        <div className="flex items-start gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300">
+                          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                          <span>
+                            {isId
+                              ? 'Peringatan: Sudah ada match yang selesai. Skor ronde sebelumnya tidak berubah otomatis dan perubahan aturan skor bisa membuat bobot poin antar ronde menjadi tidak setara.'
+                              : 'Warning: Some matches are already finished. Previous scores will not auto-adjust, and changing scoring rules mid-tournament may make point weights across rounds unequal.'}
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowEditDetails(false)}
+                    className="rounded-xl border border-[var(--border-warm)] py-2.5 text-xs font-bold"
+                  >
+                    {isId ? 'Batal' : 'Cancel'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (anyRuleChanged) {
+                        haptic();
+                        setShowEditConfirm(true);
+                      } else {
+                        commitEditDetails();
+                      }
+                    }}
+                    className="rounded-xl bg-[var(--primary)] py-2.5 text-xs font-bold text-[#F7F2E7]"
+                  >
+                    {isId ? 'Simpan' : 'Save'}
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+
+            {showEditConfirm && (
+              <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 p-4">
+                <div className="w-full max-w-sm rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 space-y-4 animate-mc-pop">
+                  <div className="flex items-center gap-2.5">
+                    <div
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
+                        scoringRuleChanged && hasAnyFinishedMatch
+                          ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                          : 'bg-[var(--primary)]/10 text-[var(--primary)]'
+                      }`}
+                    >
+                      <AlertTriangle className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-display text-base font-bold">
+                        {isId ? 'Konfirmasi Perubahan Pengaturan' : 'Confirm Settings Change'}
+                      </h3>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        {isId
+                          ? 'Pastikan perubahan di bawah sudah sesuai:'
+                          : 'Please review the changes below:'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] p-3 text-xs">
+                    {changeSummaries.map((item) => (
+                      <div key={item.label} className="space-y-0.5">
+                        <p className="text-[10px] font-bold uppercase text-[var(--text-muted)]">
+                          {item.label}
+                        </p>
+                        <p className="font-semibold">
+                          <span className="text-[var(--text-muted)]">{item.from}</span>{' '}
+                          <span className="text-[var(--primary)]">→ {item.to}</span>
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {scoringRuleChanged && hasAnyFinishedMatch ? (
+                    <div className="rounded-2xl border border-amber-500/45 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300">
+                      <p className="font-bold">
+                        {isId
+                          ? 'Peringatan: Turnamen Sudah Berjalan'
+                          : 'Warning: Matches Already Completed'}
+                      </p>
+                      <p className="mt-1">
+                        {isId
+                          ? 'Skor pertandingan sebelumnya tetap tersimpan apa adanya. Mengubah aturan skor setelah ronde selesai dapat memengaruhi keadilan poin & peringkat leaderboard (terutama jika diurutkan berdasarkan Points atau memakai +M).'
+                          : 'Existing match scores will remain unchanged. Changing the scoring rule after completed matches may affect leaderboard point fairness across rounds (especially when sorting by Points or using +M).'}
+                      </p>
+                    </div>
+                  ) : compensationChanged && hasAnyFinishedMatch ? (
+                    <div className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] p-3 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                      {isId
+                        ? 'Poin kompensasi (+M) dan klasemen leaderboard akan langsung dihitung ulang.'
+                        : 'Compensation points (+M) and the leaderboard standings will recalculate immediately.'}
+                    </div>
+                  ) : null}
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowEditConfirm(false)}
+                      className="rounded-xl border border-[var(--border-warm)] py-2.5 text-xs font-bold"
+                    >
+                      {isId ? 'Kembali' : 'Back'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={commitEditDetails}
+                      className={`rounded-xl py-2.5 text-xs font-bold text-white ${
+                        scoringRuleChanged && hasAnyFinishedMatch
+                          ? 'bg-amber-600 hover:bg-amber-700'
+                          : 'bg-[var(--primary)]'
+                      }`}
+                    >
+                      {isId ? 'Ya, Simpan' : 'Confirm & Save'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </>
+        );
+      })()}
 
       {/* Logs Modal */}
       {showLogs && (
