@@ -2621,8 +2621,8 @@ function TournamentDetailContent() {
                       )}
 
                       {hasAnyFinishedMatch && scoringRuleChanged && (
-                        <div className="flex items-start gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300">
-                          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                        <div className="flex items-start gap-2 rounded-2xl border border-[var(--warning)]/40 bg-[var(--warning-soft)] p-3 text-[11px] leading-relaxed text-[var(--text-primary)]">
+                          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-[var(--warning)]" />
                           <span>
                             {isId
                               ? 'Peringatan: Sudah ada match yang selesai. Skor ronde sebelumnya tidak berubah otomatis dan perubahan aturan skor bisa membuat bobot poin antar ronde menjadi tidak setara.'
@@ -2667,7 +2667,7 @@ function TournamentDetailContent() {
                     <div
                       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
                         scoringRuleChanged && hasAnyFinishedMatch
-                          ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                          ? 'bg-[var(--warning-soft)] text-[var(--warning)]'
                           : 'bg-[var(--primary)]/10 text-[var(--primary)]'
                       }`}
                     >
@@ -2700,8 +2700,8 @@ function TournamentDetailContent() {
                   </div>
 
                   {scoringRuleChanged && hasAnyFinishedMatch ? (
-                    <div className="rounded-2xl border border-amber-500/45 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300">
-                      <p className="font-bold">
+                    <div className="rounded-2xl border border-[var(--warning)]/40 bg-[var(--warning-soft)] p-3 text-[11px] leading-relaxed text-[var(--text-primary)]">
+                      <p className="font-bold text-[var(--warning)]">
                         {isId
                           ? 'Peringatan: Turnamen Sudah Berjalan'
                           : 'Warning: Matches Already Completed'}
@@ -2733,7 +2733,7 @@ function TournamentDetailContent() {
                       onClick={commitEditDetails}
                       className={`rounded-xl py-2.5 text-xs font-bold text-white ${
                         scoringRuleChanged && hasAnyFinishedMatch
-                          ? 'bg-amber-600 hover:bg-amber-700'
+                          ? 'bg-[var(--danger)]'
                           : 'bg-[var(--primary)]'
                       }`}
                     >
