@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   BarChart3,
+  Camera,
   Check,
   ChevronRight,
   Database,
@@ -11,9 +12,11 @@ import {
   Image as ImageIcon,
   LogOut,
   RefreshCw,
+  Sparkles,
   User,
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
+import ProfileRecapShareModal from '@/components/ProfileRecapShareModal';
 import { useApp } from '@/context/AppContext';
 
 interface StorageStatsResponse {
@@ -51,6 +54,7 @@ export default function ProfilePage() {
   const [savedNotice, setSavedNotice] = useState(false);
   const [storageStats, setStorageStats] = useState<StorageStatsResponse | null>(null);
   const [storageLoading, setStorageLoading] = useState(true);
+  const [showRecapModal, setShowRecapModal] = useState(false);
 
   const loadStorageStats = () => {
     setStorageLoading(true);
@@ -82,6 +86,8 @@ export default function ProfilePage() {
       sum + t.rounds.reduce((rSum, r) => rSum + r.matches.filter((m) => m.finished).length, 0),
     0
   );
+  const photoSessionsCount = tournaments.filter((t) => (t.photos?.length || 0) > 0).length;
+  const totalPhotosCount = tournaments.reduce((sum, t) => sum + (t.photos?.length || 0), 0);
 
   const handleSaveProfile = () => {
     haptic();
@@ -152,6 +158,54 @@ export default function ProfilePage() {
           </span>
           <ChevronRight className="h-5 w-5 shrink-0 text-[var(--primary)]" />
         </Link>
+
+        <Link
+          href="/profile/documentation"
+          onClick={() => haptic()}
+          className="flex items-center justify-between gap-3 rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-4 shadow-xs"
+        >
+          <span className="flex items-center gap-3 min-w-0">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--gold-soft)] text-[var(--primary)]">
+              <Camera className="h-5 w-5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-extrabold text-[var(--text-primary)]">
+                {isId ? 'Galeri Dokumentasi' : 'Documentation Gallery'}
+              </span>
+              <span className="block text-[11px] text-[var(--text-secondary)]">
+                {totalPhotosCount} {isId ? 'foto' : 'photos'} · {photoSessionsCount}{' '}
+                {isId ? 'turnamen' : 'tournaments'}
+              </span>
+            </span>
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-[var(--text-muted)]" />
+        </Link>
+
+        <button
+          type="button"
+          onClick={() => {
+            haptic();
+            setShowRecapModal(true);
+          }}
+          className="flex w-full items-center justify-between gap-3 rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-4 text-left shadow-xs active:scale-[0.99] transition"
+        >
+          <span className="flex items-center gap-3 min-w-0">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--primary)] text-[#F7F2E7]">
+              <Sparkles className="h-5 w-5 text-[var(--gold)]" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-extrabold text-[var(--text-primary)]">
+                {isId ? 'Buat Story Recap (SG)' : 'Create Recap Story (SG)'}
+              </span>
+              <span className="block text-[11px] text-[var(--text-secondary)]">
+                {isId
+                  ? 'Export PNG transparan jumlah match, pemain & venue'
+                  : 'Transparent PNG with monthly matches, players & venue'}
+              </span>
+            </span>
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-[var(--text-muted)]" />
+        </button>
 
         {/* Storage Usage Card */}
         <div className="rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 space-y-3.5">
@@ -343,6 +397,13 @@ export default function ProfilePage() {
           {isId ? 'Keluar Akun Organizer' : 'Sign Out'}
         </button>
       </div>
+
+      {showRecapModal && (
+        <ProfileRecapShareModal
+          tournaments={tournaments}
+          onClose={() => setShowRecapModal(false)}
+        />
+      )}
     </AppShell>
   );
 }

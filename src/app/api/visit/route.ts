@@ -1,8 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureSchema, getSqlClient, isDbConfigured } from '@/lib/db';
 
+const BOT_UA_REGEX =
+  /bot|crawl|spider|slurp|mediapartners|facebookexternalhit|facebot|whatsapp|telegrambot|twitterbot|discordbot|slackbot|linkedinbot|pinterest|bingpreview|googlebot|adsbot|applebot|yandex|baiduspider|duckduckbot|semrush|ahrefs|mj12bot|dotbot|petalbot|bytespider|gptbot|chatgpt-user|claudebot|anthropic-ai|perplexitybot|ccbot|headlesschrome|phantomjs|puppeteer|playwright|selenium|webdriver|lighthouse|pagespeed|gtmetrix|pingdom|uptimerobot|statuscake|vercel-screenshot|curl|wget|python-requests|python-urllib|axios|node-fetch|go-http-client|okhttp|httpclient|postmanruntime|insomnia/i;
+
+function isBotOrPrefetch(req: NextRequest): boolean {
+  const ua = (req.headers.get('user-agent') || '').trim();
+  if (!ua || BOT_UA_REGEX.test(ua)) return true;
+
+  const purpose = (req.headers.get('purpose') || '').toLowerCase();
+  const vercelPurpose = (req.headers.get('x-vercel-purpose') || '').toLowerCase();
+  const secPurpose = (req.headers.get('sec-purpose') || '').toLowerCase();
+  if (purpose === 'prefetch' || vercelPurpose === 'prefetch' || secPurpose.includes('prefetch')) {
+    return true;
+  }
+  return false;
+}
+
 export async function POST(req: NextRequest) {
   if (!isDbConfigured()) return NextResponse.json({ configured: false });
+  if (isBotOrPrefetch(req)) {
+    return NextResponse.json({ ok: true, skipped: 'bot' });
+  }
   try {
     const b = (await req.json()) as {
       visitorId?: string;
@@ -10,8 +29,10 @@ export async function POST(req: NextRequest) {
       device?: string;
       isNew?: boolean;
     };
-    const vid = String(b.visitorId || '').slice(0, 64);
-    if (!vid) return NextResponse.json({ error: 'bad request' }, { status: 400 });
+    const vid = String(b.visitorId || '').trim().slice(0, 64);
+    if (!/^[a-zA-Z0-9_-]{4,64}$/.test(vid)) {
+      return NextResponse.json({ error: 'bad request' }, { status: 400 });
+    }
     const path = String(b.path || '/').slice(0, 120);
     const device = b.device === 'mobile' ? 'mobile' : 'desktop';
     await ensureSchema();
