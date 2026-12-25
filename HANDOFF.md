@@ -1,11 +1,12 @@
 # Project Handoff — MC Padel
 
-- **Last Updated:** 2026-12-25 13:02 +07:00
-- **Last Device:** macOS
-- **Active Branch / Commit:** `main` (Global rest/partner rotation + manual Round 1 auto-regeneration)
+- **Last Updated:** 2026-12-25 22:14 +07:00
+- **Last Device:** Windows
+- **Active Branch / Commit:** `main` (README screenshots gallery + docs refresh)
 - **Live Production URL:** `https://mcpadel.my.id`
 
 ## Completed
+- **GitHub README Screenshots Gallery (`README.md`, `docs/screenshots/`):** Captured 6 crisp mobile-viewport (390×844 @ 2x DPR, production build) screenshots (`home.png`, `create-tournament.png`, `live-intro.png`, `live-rounds.png`, `live-leaderboard.png`, `stats.png`) and embedded a 3×2 showcase table in `README.md`. Refreshed outdated feature and route entries (removed `/discover`, added Court Reveal intro, Americano Settings, custom 404, and analytics updates).
 - **Global Rest & Partner Rotation Optimizer (`src/lib/matchmaker.ts`):**
   - Replaced `participants`-index-biased stable sort with `selectOptimalPlayingPool` + `lastRestRound` / `restPairCount` tracking and 1-round lookahead.
   - Updated `estimateAmericanoFullPlan` (`fill_all`) for 2v2 Americano (`6p / 1c` = `7` rounds matching PDLUP).
