@@ -1,17 +1,22 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import {
+  AccountInfo,
+  authenticateAccount,
+  getAccountByUsername,
+} from '@/lib/accounts';
 import { AppSettings, Tournament, UserProfile } from '@/types/tournament';
 import {
   DEFAULT_PROFILE,
   DEFAULT_SETTINGS,
   generateShortCode,
-  loadAuth,
+  loadAuthAccount,
   loadPendingDeletes,
   loadProfile,
   loadSettings,
   loadTournaments,
-  saveAuth,
+  saveAuthAccount,
   savePendingDeletes,
   saveProfile,
   saveSettings,
@@ -20,19 +25,27 @@ import {
 } from '@/lib/storage';
 import { uid } from '@/lib/matchmaker';
 
+const ACCOUNT_HEADER = 'x-mcpadel-account';
+
 interface AppContextValue {
   tournaments: Tournament[];
   settings: AppSettings;
   profile: UserProfile;
   hydrated: boolean;
   dbConnected: boolean;
+  currentAccount: AccountInfo | null;
   isAuthenticated: boolean;
+  isAdmin: boolean;
+  isDemo: boolean;
+  canUploadDocs: boolean;
+  canViewStorage: boolean;
+  canViewWebsiteStats: boolean;
   login: (username: string, password: string) => boolean;
   logout: () => void;
   addTournament: (t: Tournament) => void;
   updateTournament: (id: string, updater: (prev: Tournament) => Tournament) => void;
   replaceTournamentLocal: (t: Tournament) => void;
-  refreshTournaments: () => Promise<void>;
+  refreshTournaments: (overrideAccount?: AccountInfo | null) => Promise<void>;
   deleteTournament: (id: string) => void;
   deleteTournaments: (ids: string[]) => void;
   finishTournaments: (ids: string[]) => void;
@@ -51,62 +64,104 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [currentAccount, setCurrentAccount] = useState<AccountInfo | null>(null);
+  const currentAccountRef = useRef<AccountInfo | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [dbConnected, setDbConnected] = useState(false);
   const dbConnectedRef = useRef(false);
   const tournamentsRef = useRef<Tournament[]>([]);
   const [openSettings, setOpenSettings] = useState(false);
 
-  const refreshTournaments = useCallback(async () => {
-    try {
-      const res = await fetch('/api/tournaments', { cache: 'no-store' });
-      const data = res.ok ? await res.json() : null;
-      if (data && data.configured) {
-        dbConnectedRef.current = true;
-        setDbConnected(true);
-        if (Array.isArray(data.tournaments)) {
-          const deleted = new Set<string>([
-            ...(Array.isArray(data.deletedIds) ? (data.deletedIds as string[]) : []),
-            ...loadPendingDeletes(),
-          ]);
-          const serverIds = new Set(data.tournaments.map((t: Tournament) => t.id));
-          const localOnly = tournamentsRef.current.filter(
-            (t) => !serverIds.has(t.id) && !deleted.has(t.id)
+  const getAccountHeaders = (acc: AccountInfo | null): Record<string, string> =>
+    acc ? { [ACCOUNT_HEADER]: acc.username } : {};
+
+  const syncDelete = useCallback((id: string, acc?: AccountInfo | null) => {
+    const activeAcc = acc !== undefined ? acc : currentAccountRef.current;
+    const ownerKey = activeAcc?.username;
+    savePendingDeletes([...loadPendingDeletes(ownerKey), id], ownerKey);
+    fetch(`/api/tournaments/${id}`, {
+      method: 'DELETE',
+      headers: getAccountHeaders(activeAcc),
+      keepalive: true,
+    })
+      .then((res) => {
+        if (res.ok) {
+          savePendingDeletes(
+            loadPendingDeletes(ownerKey).filter((x) => x !== id),
+            ownerKey
           );
-          for (const lt of localOnly) {
-            fetch('/api/tournaments', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ tournament: lt }),
-            }).catch(() => {});
-          }
-          const merged = [
-            ...localOnly,
-            ...data.tournaments.filter((t: Tournament) => !deleted.has(t.id)),
-          ];
-          tournamentsRef.current = merged;
-          saveTournaments(merged);
-          setTournaments(merged);
         }
-      }
-      loadPendingDeletes().forEach((id) => syncDelete(id));
-    } catch {
-      // Fallback silently to localStorage
-    }
+      })
+      .catch(() => {});
   }, []);
 
+  const refreshTournaments = useCallback(
+    async (overrideAccount?: AccountInfo | null) => {
+      const activeAcc =
+        overrideAccount !== undefined ? overrideAccount : currentAccountRef.current;
+      const ownerKey = activeAcc?.username;
+      try {
+        const res = await fetch('/api/tournaments', {
+          cache: 'no-store',
+          headers: getAccountHeaders(activeAcc),
+        });
+        const data = res.ok ? await res.json() : null;
+        if (data && data.configured) {
+          dbConnectedRef.current = true;
+          setDbConnected(true);
+          if (Array.isArray(data.tournaments)) {
+            const deleted = new Set<string>([
+              ...(Array.isArray(data.deletedIds) ? (data.deletedIds as string[]) : []),
+              ...loadPendingDeletes(ownerKey),
+            ]);
+            const serverIds = new Set(data.tournaments.map((t: Tournament) => t.id));
+            const localOnly = tournamentsRef.current.filter(
+              (t) => !serverIds.has(t.id) && !deleted.has(t.id)
+            );
+            for (const lt of localOnly) {
+              fetch('/api/tournaments', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  ...getAccountHeaders(activeAcc),
+                },
+                body: JSON.stringify({ tournament: lt }),
+              }).catch(() => {});
+            }
+            const merged = [
+              ...localOnly,
+              ...data.tournaments.filter((t: Tournament) => !deleted.has(t.id)),
+            ];
+            tournamentsRef.current = merged;
+            saveTournaments(merged, ownerKey);
+            setTournaments(merged);
+          }
+        }
+        loadPendingDeletes(ownerKey).forEach((id) => syncDelete(id, activeAcc));
+      } catch {
+        // Fallback silently to localStorage
+      }
+    },
+    [syncDelete]
+  );
+
   useEffect(() => {
-    const localList = loadTournaments();
+    const savedUsername = loadAuthAccount();
+    const account = getAccountByUsername(savedUsername);
+    currentAccountRef.current = account;
+    setCurrentAccount(account);
+
+    const localList = account ? loadTournaments(account.username) : [];
     tournamentsRef.current = localList;
     setTournaments(localList);
     const loadedSettings = loadSettings();
     setSettings(loadedSettings);
-    setProfile(loadProfile());
-    setIsAuthenticated(loadAuth());
+    setProfile(loadProfile(account));
     setHydrated(true);
 
-    refreshTournaments();
+    if (account) {
+      refreshTournaments(account);
+    }
   }, [refreshTournaments]);
 
   useEffect(() => {
@@ -116,28 +171,54 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [settings.theme, settings.language, hydrated]);
 
   const login = (username: string, password: string): boolean => {
-    if (username.trim().toLowerCase() === 'zhorif' && password === 'zhorif') {
-      setIsAuthenticated(true);
-      saveAuth(true);
-      return true;
-    }
-    return false;
+    const account = authenticateAccount(username, password);
+    if (!account) return false;
+
+    currentAccountRef.current = account;
+    setCurrentAccount(account);
+    saveAuthAccount(account.username);
+    setProfile(loadProfile(account));
+
+    const localList = loadTournaments(account.username);
+    tournamentsRef.current = localList;
+    setTournaments(localList);
+
+    fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: account.username, password }),
+    })
+      .catch(() => {})
+      .finally(() => {
+        refreshTournaments(account);
+      });
+
+    return true;
   };
 
   const logout = () => {
-    setIsAuthenticated(false);
-    saveAuth(false);
+    currentAccountRef.current = null;
+    setCurrentAccount(null);
+    saveAuthAccount(null);
+    tournamentsRef.current = [];
+    setTournaments([]);
+    setProfile(DEFAULT_PROFILE);
+    fetch('/api/auth', { method: 'DELETE' }).catch(() => {});
   };
 
   const persistTournaments = (next: Tournament[]) => {
+    tournamentsRef.current = next;
     setTournaments(next);
-    saveTournaments(next);
+    saveTournaments(next, currentAccountRef.current?.username);
   };
 
   const syncUpsert = (t: Tournament) => {
     fetch('/api/tournaments', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAccountHeaders(currentAccountRef.current),
+      },
       body: JSON.stringify({ tournament: t }),
     }).catch(() => {});
   };
@@ -150,7 +231,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   ) => {
     fetch(`/api/tournaments/${t.id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAccountHeaders(currentAccountRef.current),
+      },
       body: JSON.stringify({ tournament: t, expectedUpdatedAt }),
       keepalive: true,
       cache: 'no-store',
@@ -176,22 +260,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   };
 
-  const syncDelete = (id: string) => {
-    // Track as pending until the server confirms, so failed deletes are retried
-    savePendingDeletes([...loadPendingDeletes(), id]);
-    fetch(`/api/tournaments/${id}`, { method: 'DELETE', keepalive: true })
-      .then((res) => {
-        if (res.ok) savePendingDeletes(loadPendingDeletes().filter((x) => x !== id));
-      })
-      .catch(() => {});
-  };
-
   const addTournament = (t: Tournament) => {
-    const next = [t, ...tournamentsRef.current.filter((item) => item.id !== t.id)];
-    tournamentsRef.current = next;
-    saveTournaments(next);
-    setTournaments(next);
-    syncUpsert(t);
+    const activeAcc = currentAccountRef.current;
+    const stampedOwner =
+      t.ownerId || (activeAcc?.role === 'admin' ? 'zhorif' : activeAcc?.username || 'zhorif');
+    const stamped: Tournament = { ...t, ownerId: stampedOwner };
+    const next = [stamped, ...tournamentsRef.current.filter((item) => item.id !== stamped.id)];
+    persistTournaments(next);
+    syncUpsert(stamped);
   };
 
   const updateTournament = (id: string, updater: (prev: Tournament) => Tournament) => {
@@ -206,9 +282,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return t;
     });
-    tournamentsRef.current = next;
-    saveTournaments(next);
-    setTournaments(next);
+    persistTournaments(next);
     if (updatedItem) syncUpdate(updatedItem, previousUpdatedAt, updater);
   };
 
@@ -218,16 +292,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const next = exists
       ? prev.map((t) => (t.id === incoming.id ? incoming : t))
       : [incoming, ...prev];
-    tournamentsRef.current = next;
-    saveTournaments(next);
-    setTournaments(next);
+    persistTournaments(next);
   };
 
   const deleteTournament = (id: string) => {
     const next = tournamentsRef.current.filter((t) => t.id !== id);
-    tournamentsRef.current = next;
-    saveTournaments(next);
-    setTournaments(next);
+    persistTournaments(next);
     syncDelete(id);
   };
 
@@ -235,9 +305,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (ids.length === 0) return;
     const idSet = new Set(ids);
     const next = tournamentsRef.current.filter((t) => !idSet.has(t.id));
-    tournamentsRef.current = next;
-    saveTournaments(next);
-    setTournaments(next);
+    persistTournaments(next);
     ids.forEach((id) => syncDelete(id));
   };
 
@@ -261,9 +329,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updatedList.push(updated);
       return updated;
     });
-    tournamentsRef.current = next;
-    saveTournaments(next);
-    setTournaments(next);
+    persistTournaments(next);
     updatedList.forEach((item) => syncUpdate(item));
   };
 
@@ -271,12 +337,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const src = tournaments.find((t) => t.id === id);
     if (!src) return null;
     const now = new Date().toISOString();
+    const activeAcc = currentAccountRef.current;
+    const copyOwner =
+      activeAcc?.role === 'admin' ? src.ownerId || 'zhorif' : activeAcc?.username || 'zhorif';
     const resolvedName =
       customName?.trim() ||
       `${src.name} (${settings.language === 'id' ? 'Salinan' : 'Copy'})`;
     const copy: Tournament = {
       ...src,
       id: generateShortCode(6),
+      ownerId: copyOwner,
       adminKey: generateShortCode(6),
       name: resolvedName,
       status: 'active',
@@ -305,11 +375,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         },
       ],
     };
-    setTournaments((prev) => {
-      const next = [copy, ...prev];
-      saveTournaments(next);
-      return next;
-    });
+    const next = [copy, ...tournamentsRef.current];
+    persistTournaments(next);
     syncUpsert(copy);
     return copy;
   };
@@ -321,9 +388,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateProfile = (patch: Partial<UserProfile>) => {
-    const next: UserProfile = { ...profile, ...patch, tier: 'PRO' };
+    const activeAcc = currentAccountRef.current;
+    const tier = activeAcc ? activeAcc.tier : 'PRO';
+    const next: UserProfile = { ...profile, ...patch, tier };
     setProfile(next);
-    saveProfile(next);
+    saveProfile(next, activeAcc);
   };
 
   const importTournamentsJson = (json: string): boolean => {
@@ -341,6 +410,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     triggerHaptic(settings.haptics, pattern);
   };
 
+  const isAuthenticated = Boolean(currentAccount);
+  const isAdmin = currentAccount?.role === 'admin';
+  const isDemo = currentAccount?.role === 'demo';
+  const canUploadDocs = currentAccount ? currentAccount.canUploadDocs : false;
+  const canViewStorage = currentAccount ? currentAccount.canViewStorage : false;
+  const canViewWebsiteStats = currentAccount ? currentAccount.canViewWebsiteStats : false;
+
   return (
     <AppContext.Provider
       value={{
@@ -349,7 +425,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         profile,
         hydrated,
         dbConnected,
+        currentAccount,
         isAuthenticated,
+        isAdmin,
+        isDemo,
+        canUploadDocs,
+        canViewStorage,
+        canViewWebsiteStats,
         login,
         logout,
         addTournament,

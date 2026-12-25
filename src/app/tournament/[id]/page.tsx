@@ -90,6 +90,7 @@ function TournamentDetailContent() {
     duplicateTournament,
     settings,
     haptic,
+    canUploadDocs,
   } = useApp();
 
   const isId = settings.language === 'id';
@@ -1745,6 +1746,24 @@ function TournamentDetailContent() {
       ) : (
         /* Documentation Tab */
         <div className="mt-1 space-y-4 pb-28">
+          {!canUploadDocs ? (
+            <div className="rounded-3xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] p-7 text-center space-y-3 shadow-xs">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--gold-soft)] text-[var(--primary)]">
+                <Lock className="h-6 w-6" />
+              </div>
+              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--gold)]/50 bg-[var(--gold-soft)] px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[var(--primary)]">
+                PRO
+              </span>
+              <h3 className="font-display text-base font-extrabold text-[var(--text-primary)]">
+                {isId ? 'Upload Dokumentasi Terkunci' : 'Documentation Upload Locked'}
+              </h3>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)] max-w-xs mx-auto">
+                {isId
+                  ? 'Fitur upload foto dokumentasi pertandingan dikunci pada akun Demo. Nikmati seluruh fitur turnamen, skor live, export PDF/Excel & Story Recap!'
+                  : 'Match photo uploads are locked on Demo accounts. All tournament, live score, PDF/Excel export & Story Recap features remain unlocked!'}
+              </p>
+            </div>
+          ) : (
           <div className="rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-4 space-y-3 shadow-xs">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-sm font-extrabold flex items-center gap-2">
@@ -1853,6 +1872,7 @@ function TournamentDetailContent() {
               </div>
             )}
           </div>
+          )}
         </div>
       )}
 
@@ -2846,6 +2866,7 @@ function TournamentDetailContent() {
                 : 'The tournament will be marked as finished and the final standings will be displayed. You can also upload documentation photos now.'}
             </p>
 
+            {canUploadDocs ? (
             <div className="rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface-soft)] p-3.5 space-y-2.5">
               <label
                 className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--gold-soft)] py-2.5 text-xs font-bold text-[var(--primary)] ${
@@ -2927,6 +2948,16 @@ function TournamentDetailContent() {
                 </div>
               )}
             </div>
+            ) : (
+              <div className="flex items-center gap-2.5 rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface-soft)] px-3.5 py-3 text-xs text-[var(--text-secondary)]">
+                <Lock className="h-4 w-4 shrink-0 text-[var(--primary)]" />
+                <span>
+                  {isId
+                    ? 'Upload foto dokumentasi terkunci pada akun Demo (fitur Pro).'
+                    : 'Documentation photo upload is locked on Demo accounts (Pro feature).'}
+                </span>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-2.5">
               <button

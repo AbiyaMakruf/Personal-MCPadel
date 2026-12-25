@@ -429,6 +429,7 @@ export interface TournamentSettings {
 
 export interface Tournament {
   id: string;
+  ownerId?: string;
   name: string;
   format: TournamentFormatId;
   date: string;
@@ -488,6 +489,6 @@ export interface UserProfile {
   name: string;
   username: string;
   clubName: string;
-  tier: 'PRO';
+  tier: 'PRO' | 'FREE';
   email: string;
 }

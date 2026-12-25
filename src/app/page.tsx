@@ -29,6 +29,7 @@ import {
 import AppShell from '@/components/AppShell';
 import SelectField from '@/components/SelectField';
 import { useApp } from '@/context/AppContext';
+import { ALL_OWNER_ACCOUNTS, getTournamentOwner } from '@/lib/accounts';
 import { FORMAT_DEFINITIONS, Tournament } from '@/types/tournament';
 import { getFormatDef } from '@/lib/matchmaker';
 
@@ -58,10 +59,14 @@ export default function HomePage() {
     finishTournaments,
     duplicateTournament,
     haptic,
+    currentAccount,
+    isAdmin,
+    isDemo,
   } = useApp();
   const isId = settings.language === 'id';
 
   const [statusTab, setStatusTab] = useState<'all' | 'active' | 'past'>('all');
+  const [ownerFilter, setOwnerFilter] = useState<string>('all');
   const [showFilters, setShowFilters] = useState(false);
   const [formatFilter, setFormatFilter] = useState<string>('all');
   const [nameQuery, setNameQuery] = useState('');
@@ -113,8 +118,19 @@ export default function HomePage() {
     }
   };
 
+  const ownerCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: tournaments.length };
+    for (const acc of ALL_OWNER_ACCOUNTS) counts[acc] = 0;
+    for (const t of tournaments) {
+      const owner = getTournamentOwner(t);
+      counts[owner] = (counts[owner] || 0) + 1;
+    }
+    return counts;
+  }, [tournaments]);
+
   const filteredTournaments = useMemo(() => {
     return tournaments.filter((t) => {
+      if (isAdmin && ownerFilter !== 'all' && getTournamentOwner(t) !== ownerFilter) return false;
       if (statusTab === 'active' && t.status !== 'active') return false;
       if (statusTab === 'past' && t.status !== 'finished') return false;
       if (formatFilter !== 'all' && t.format !== formatFilter) return false;
@@ -123,7 +139,7 @@ export default function HomePage() {
       }
       return true;
     });
-  }, [tournaments, statusTab, formatFilter, nameQuery]);
+  }, [tournaments, isAdmin, ownerFilter, statusTab, formatFilter, nameQuery]);
 
   const sortedTournaments = useMemo(() => {
     if (sortBy === 'off') return filteredTournaments;
@@ -332,6 +348,52 @@ export default function HomePage() {
             <Filter className="h-4 w-4" />
           </button>
         </div>
+
+        {/* Demo Trial Badge / Admin Owner Filter */}
+        {isDemo && currentAccount && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--gold)]/50 bg-[var(--gold-soft)]/70 px-3.5 py-2 text-xs text-[var(--primary)]">
+            <span className="font-bold">
+              {isId
+                ? `Mode Demo Trial (@${currentAccount.username})`
+                : `Demo Trial Mode (@${currentAccount.username})`}
+            </span>
+            <span className="rounded-full bg-[var(--primary)] px-2 py-0.5 text-[9px] font-extrabold uppercase text-[#F7F2E7]">
+              FREE
+            </span>
+          </div>
+        )}
+
+        {isAdmin && (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {(['all', ...ALL_OWNER_ACCOUNTS] as const).map((owner) => {
+              const active = ownerFilter === owner;
+              return (
+                <button
+                  key={owner}
+                  type="button"
+                  onClick={() => {
+                    haptic();
+                    setOwnerFilter(owner);
+                  }}
+                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition ${
+                    active
+                      ? 'border-[var(--primary)] bg-[var(--primary)] text-[#F7F2E7]'
+                      : 'border-[var(--border-warm)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <span>{owner === 'all' ? (isId ? 'Semua Akun' : 'All') : `@${owner}`}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[9px] font-extrabold ${
+                      active ? 'bg-white/20 text-white' : 'bg-[var(--bg-elevated)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {ownerCounts[owner] || 0}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Sort By & Group By Bar */}
         {tournaments.length > 0 && (
@@ -634,6 +696,11 @@ export default function HomePage() {
                             ? 'Selesai'
                             : 'Finished'}
                         </span>
+                        {isAdmin && (
+                          <span className="rounded-full border border-[var(--gold)]/50 bg-[var(--gold-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--primary)]">
+                            @{getTournamentOwner(t)}
+                          </span>
+                        )}
                       </div>
 
                       <h3 className="font-display text-base font-extrabold text-[var(--text-primary)] truncate">

@@ -1,11 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureSchema, getSqlClient, isDbConfigured } from '@/lib/db';
+import { getRequestAccount } from '@/lib/serverAuth';
 
-async function listAliasesMap(): Promise<Record<string, string>> {
+function resolveOwnerId(req: NextRequest, bodyOwner?: string): string {
+  const account = getRequestAccount(req);
+  if (account?.canViewAllAccounts) {
+    const q = (bodyOwner || req.nextUrl.searchParams.get('owner') || '').trim().toLowerCase();
+    return q && q !== 'all' ? q : 'zhorif';
+  }
+  return account?.username || 'zhorif';
+}
+
+async function listAliasesMap(ownerId: string): Promise<Record<string, string>> {
   await ensureSchema();
   const sql = getSqlClient();
   const rows = await sql`
-    SELECT alias, canonical FROM player_aliases
+    SELECT alias, canonical FROM account_player_aliases
+    WHERE owner_id = ${ownerId}
     ORDER BY alias ASC
   `;
   const aliases: Record<string, string> = {};
@@ -17,14 +28,15 @@ async function listAliasesMap(): Promise<Record<string, string>> {
   return aliases;
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   if (!isDbConfigured()) {
     return NextResponse.json({ configured: false, aliases: {} });
   }
   try {
-    const aliases = await listAliasesMap();
+    const ownerId = resolveOwnerId(req);
+    const aliases = await listAliasesMap(ownerId);
     return NextResponse.json(
-      { configured: true, aliases },
+      { configured: true, aliases, ownerId },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } }
     );
   } catch (err) {
@@ -38,7 +50,8 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ configured: false, aliases: {} });
   }
   try {
-    const body = (await req.json()) as { alias?: string; canonical?: string };
+    const body = (await req.json()) as { alias?: string; canonical?: string; owner?: string };
+    const ownerId = resolveOwnerId(req, body.owner);
     const rawAlias = String(body.alias || '').trim();
     const canonical = String(body.canonical || '').trim();
     const aliasKey = rawAlias.toLowerCase();
@@ -53,21 +66,21 @@ export async function PUT(req: NextRequest) {
 
     // Flatten any existing aliases that pointed to aliasKey so chains stay 1-hop
     await sql`
-      UPDATE player_aliases
+      UPDATE account_player_aliases
       SET canonical = ${canonical}, updated_at = NOW()
-      WHERE LOWER(canonical) = ${aliasKey}
+      WHERE owner_id = ${ownerId} AND LOWER(canonical) = ${aliasKey}
     `;
 
     await sql`
-      INSERT INTO player_aliases (alias, canonical, updated_at)
-      VALUES (${aliasKey}, ${canonical}, NOW())
-      ON CONFLICT (alias) DO UPDATE SET
+      INSERT INTO account_player_aliases (owner_id, alias, canonical, updated_at)
+      VALUES (${ownerId}, ${aliasKey}, ${canonical}, NOW())
+      ON CONFLICT (owner_id, alias) DO UPDATE SET
         canonical = EXCLUDED.canonical,
         updated_at = NOW()
     `;
 
-    const aliases = await listAliasesMap();
-    return NextResponse.json({ configured: true, aliases });
+    const aliases = await listAliasesMap(ownerId);
+    return NextResponse.json({ configured: true, aliases, ownerId });
   } catch (err) {
     console.error('PUT /api/aliases error:', err);
     return NextResponse.json({ error: 'failed' }, { status: 500 });
@@ -79,16 +92,20 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ configured: false, aliases: {} });
   }
   try {
-    const body = (await req.json()) as { alias?: string };
+    const body = (await req.json()) as { alias?: string; owner?: string };
+    const ownerId = resolveOwnerId(req, body.owner);
     const aliasKey = String(body.alias || '').trim().toLowerCase();
     if (!aliasKey) {
       return NextResponse.json({ error: 'Missing alias' }, { status: 400 });
     }
     await ensureSchema();
     const sql = getSqlClient();
-    await sql`DELETE FROM player_aliases WHERE alias = ${aliasKey}`;
-    const aliases = await listAliasesMap();
-    return NextResponse.json({ configured: true, aliases });
+    await sql`
+      DELETE FROM account_player_aliases
+      WHERE owner_id = ${ownerId} AND alias = ${aliasKey}
+    `;
+    const aliases = await listAliasesMap(ownerId);
+    return NextResponse.json({ configured: true, aliases, ownerId });
   } catch (err) {
     console.error('DELETE /api/aliases error:', err);
     return NextResponse.json({ error: 'failed' }, { status: 500 });

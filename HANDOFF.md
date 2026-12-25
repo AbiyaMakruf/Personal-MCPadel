@@ -1,11 +1,16 @@
 # Project Handoff — MC Padel
 
-- **Last Updated:** 2026-12-25 22:14 +07:00
+- **Last Updated:** 2026-12-26 03:13 +07:00
 - **Last Device:** Windows
-- **Active Branch / Commit:** `main` (README screenshots gallery + docs refresh)
+- **Active Branch / Commit:** `main` (Multi-account RBAC: `admin`, `zhorif`, `demo1`–`demo3`)
 - **Live Production URL:** `https://mcpadel.my.id`
 
 ## Completed
+- **Multi-Account RBAC & Demo Isolation (`src/lib/accounts.ts`, `src/lib/serverAuth.ts`, `src/app/api/auth/route.ts`, `src/lib/db.ts`, `src/lib/storage.ts`, `src/context/AppContext.tsx`):**
+  - Added `admin` (`admin` / `admin`) with full cross-account visibility & moderation: account filter chips + owner pills on Home (`/`), Accounts Overview card + account filter on `/profile/stats`, full Documentation & Storage Usage access.
+  - Preserved `zhorif` (`zhorif` / `zhorif`) with all existing tournaments & aliases (`ownerId` defaults to `'zhorif'`; backfilled `account_player_aliases` from `player_aliases` idempotently).
+  - Added 3 isolated demo accounts: `demo1` (`mcpadel1`), `demo2` (`mcpadel2`), `demo3` (`mcpadel3`). Each has isolated tournaments, player aliases, and namespaced `localStorage`.
+  - **Demo gating:** Locked Documentation upload (`PRO` badge + card in `/tournament/[id]` Documentation tab, Finish modal, `/profile` Documentation Gallery card, `/profile/documentation`, and server-side `403` on `/api/upload` & `/api/upload/client`). Hidden Storage Usage card (`/profile`) and Website tab (`/profile/stats`, defaults to `Players`). Core tournament features stay unlocked for testimonials.
 - **GitHub README Screenshots Gallery (`README.md`, `docs/screenshots/`):** Captured 6 crisp mobile-viewport (390×844 @ 2x DPR, production build) screenshots (`home.png`, `create-tournament.png`, `live-intro.png`, `live-rounds.png`, `live-leaderboard.png`, `stats.png`) and embedded a 3×2 showcase table in `README.md`. Refreshed outdated feature and route entries (removed `/discover`, added Court Reveal intro, Americano Settings, custom 404, and analytics updates).
 - **Global Rest & Partner Rotation Optimizer (`src/lib/matchmaker.ts`):**
   - Replaced `participants`-index-biased stable sort with `selectOptimalPlayingPool` + `lastRestRound` / `restPairCount` tracking and 1-round lookahead.

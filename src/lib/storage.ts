@@ -1,3 +1,4 @@
+import { AccountInfo, getAccountByUsername } from '@/lib/accounts';
 import {
   AppSettings,
   AttendanceStatus,
@@ -13,6 +14,21 @@ const PENDING_DELETES_KEY = 'mcpadel_pending_deletes_v1';
 const SETTINGS_KEY = 'mcpadel_settings_v1';
 const PROFILE_KEY = 'mcpadel_profile_v1';
 const AUTH_KEY = 'mcpadel_auth_v1';
+
+function scopedKey(base: string, username?: string | null): string {
+  const key = (username || 'zhorif').trim().toLowerCase();
+  return key === 'zhorif' ? base : `${base}__${key}`;
+}
+
+export function getDefaultProfileForAccount(account: AccountInfo): UserProfile {
+  return {
+    name: account.displayName,
+    username: account.username,
+    clubName: account.clubName,
+    tier: account.tier,
+    email: account.email,
+  };
+}
 
 export const DEFAULT_SETTINGS: AppSettings = {
   language: 'en',
@@ -40,29 +56,41 @@ export function generateShortCode(length = 6): string {
   return code;
 }
 
-export function loadAuth(): boolean {
-  if (typeof window === 'undefined') return false;
+export function loadAuthAccount(): string | null {
+  if (typeof window === 'undefined') return null;
   try {
-    return localStorage.getItem(AUTH_KEY) === 'zhorif_ok';
+    const raw = localStorage.getItem(AUTH_KEY);
+    if (!raw) return null;
+    if (raw === 'zhorif_ok') return 'zhorif';
+    const acc = getAccountByUsername(raw);
+    return acc ? acc.username : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-export function saveAuth(authenticated: boolean): void {
+export function saveAuthAccount(username: string | null): void {
   if (typeof window === 'undefined') return;
   try {
-    if (authenticated) localStorage.setItem(AUTH_KEY, 'zhorif_ok');
+    if (username) localStorage.setItem(AUTH_KEY, username.trim().toLowerCase());
     else localStorage.removeItem(AUTH_KEY);
   } catch {
     // ignore
   }
 }
 
-export function loadTournaments(): Tournament[] {
+export function loadAuth(): boolean {
+  return Boolean(loadAuthAccount());
+}
+
+export function saveAuth(authenticated: boolean): void {
+  saveAuthAccount(authenticated ? 'zhorif' : null);
+}
+
+export function loadTournaments(username?: string | null): Tournament[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(TOURNAMENTS_KEY);
+    const raw = localStorage.getItem(scopedKey(TOURNAMENTS_KEY, username));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -71,10 +99,10 @@ export function loadTournaments(): Tournament[] {
   }
 }
 
-export function saveTournaments(tournaments: Tournament[]): void {
+export function saveTournaments(tournaments: Tournament[], username?: string | null): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(TOURNAMENTS_KEY, JSON.stringify(tournaments));
+    localStorage.setItem(scopedKey(TOURNAMENTS_KEY, username), JSON.stringify(tournaments));
   } catch (err) {
     console.error('Failed to save tournaments:', err);
   }
@@ -100,21 +128,26 @@ export function saveSettings(settings: AppSettings): void {
   }
 }
 
-export function loadProfile(): UserProfile {
-  if (typeof window === 'undefined') return DEFAULT_PROFILE;
+export function loadProfile(account?: AccountInfo | null): UserProfile {
+  const fallback = account ? getDefaultProfileForAccount(account) : DEFAULT_PROFILE;
+  if (typeof window === 'undefined') return fallback;
   try {
-    const raw = localStorage.getItem(PROFILE_KEY);
-    if (!raw) return DEFAULT_PROFILE;
-    return { ...DEFAULT_PROFILE, ...JSON.parse(raw), tier: 'PRO' };
+    const raw = localStorage.getItem(scopedKey(PROFILE_KEY, account?.username));
+    if (!raw) return fallback;
+    return { ...fallback, ...JSON.parse(raw), tier: fallback.tier };
   } catch {
-    return DEFAULT_PROFILE;
+    return fallback;
   }
 }
 
-export function saveProfile(profile: UserProfile): void {
+export function saveProfile(profile: UserProfile, account?: AccountInfo | null): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, tier: 'PRO' }));
+    const tier = account ? account.tier : 'PRO';
+    localStorage.setItem(
+      scopedKey(PROFILE_KEY, account?.username),
+      JSON.stringify({ ...profile, tier })
+    );
   } catch {
     // ignore
   }
@@ -306,20 +339,23 @@ export function decodeCompactLiveLink(encoded: string): Tournament | null {
   }
 }
 
-export function loadPendingDeletes(): string[] {
+export function loadPendingDeletes(username?: string | null): string[] {
   if (typeof window === 'undefined') return [];
   try {
-    const parsed = JSON.parse(localStorage.getItem(PENDING_DELETES_KEY) || '[]');
+    const parsed = JSON.parse(localStorage.getItem(scopedKey(PENDING_DELETES_KEY, username)) || '[]');
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
 }
 
-export function savePendingDeletes(ids: string[]): void {
+export function savePendingDeletes(ids: string[], username?: string | null): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(PENDING_DELETES_KEY, JSON.stringify(Array.from(new Set(ids))));
+    localStorage.setItem(
+      scopedKey(PENDING_DELETES_KEY, username),
+      JSON.stringify(Array.from(new Set(ids)))
+    );
   } catch {
     // ignore
   }

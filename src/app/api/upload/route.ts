@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { del, put } from '@vercel/blob';
+import { getRequestAccount } from '@/lib/serverAuth';
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
@@ -19,6 +20,13 @@ function getExtensionFromMime(mime: string): string {
 }
 
 export async function POST(req: NextRequest) {
+  const account = getRequestAccount(req);
+  if (account && !account.canUploadDocs) {
+    return NextResponse.json(
+      { error: 'Documentation upload is locked on demo accounts.' },
+      { status: 403 }
+    );
+  }
   let isId = false;
   try {
     if (!process.env.BLOB_READ_WRITE_TOKEN) {

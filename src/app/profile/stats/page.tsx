@@ -27,6 +27,7 @@ import {
 import AppShell from '@/components/AppShell';
 import SelectField from '@/components/SelectField';
 import { useApp } from '@/context/AppContext';
+import { ALL_OWNER_ACCOUNTS, getTournamentOwner } from '@/lib/accounts';
 import {
   computeFullPlayerAnalytics,
   detectDuplicateSuggestions,
@@ -162,10 +163,18 @@ interface VisitStats {
 }
 
 export default function StatsPage() {
-  const { tournaments, settings, haptic } = useApp();
+  const {
+    tournaments,
+    settings,
+    haptic,
+    currentAccount,
+    isAdmin,
+    canViewWebsiteStats,
+  } = useApp();
   const isId = settings.language === 'id';
   const DAYS = isId ? DAYS_ID : DAYS_EN;
-  const [tab, setTab] = useState<Tab>('site');
+  const [tab, setTab] = useState<Tab>(canViewWebsiteStats ? 'site' : 'players');
+  const [ownerFilter, setOwnerFilter] = useState<string>('all');
   const [query, setQuery] = useState('');
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [aliases, setAliases] = useState<PlayerAliasMap>({});
@@ -174,27 +183,48 @@ export default function StatsPage() {
   const [aliasSaving, setAliasSaving] = useState(false);
   const [copiedMissYou, setCopiedMissYou] = useState(false);
 
+  const aliasOwnerKey = isAdmin
+    ? ownerFilter !== 'all'
+      ? ownerFilter
+      : 'zhorif'
+    : currentAccount?.username || 'zhorif';
+  const scopedAliasStorageKey =
+    aliasOwnerKey === 'zhorif'
+      ? PLAYER_ALIASES_STORAGE_KEY
+      : `${PLAYER_ALIASES_STORAGE_KEY}__${aliasOwnerKey}`;
+
+  useEffect(() => {
+    if (!canViewWebsiteStats && tab === 'site') {
+      setTab('players');
+    }
+  }, [canViewWebsiteStats, tab]);
+
   const loadAliases = React.useCallback(() => {
     try {
-      const raw = window.localStorage.getItem(PLAYER_ALIASES_STORAGE_KEY);
+      const raw = window.localStorage.getItem(scopedAliasStorageKey);
       if (raw) setAliases(JSON.parse(raw) as PlayerAliasMap);
+      else setAliases({});
     } catch {
       // ignore
     }
-    fetch('/api/aliases', { cache: 'no-store' })
+    const headers: Record<string, string> = currentAccount
+      ? { 'x-mcpadel-account': currentAccount.username }
+      : {};
+    const url = isAdmin ? `/api/aliases?owner=${encodeURIComponent(aliasOwnerKey)}` : '/api/aliases';
+    fetch(url, { cache: 'no-store', headers })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.configured && d.aliases) {
           setAliases(d.aliases as PlayerAliasMap);
           try {
-            window.localStorage.setItem(PLAYER_ALIASES_STORAGE_KEY, JSON.stringify(d.aliases));
+            window.localStorage.setItem(scopedAliasStorageKey, JSON.stringify(d.aliases));
           } catch {
             // ignore
           }
         }
       })
       .catch(() => {});
-  }, []);
+  }, [scopedAliasStorageKey, currentAccount, isAdmin, aliasOwnerKey]);
 
   useEffect(() => {
     loadAliases();
@@ -203,9 +233,33 @@ export default function StatsPage() {
     return () => window.removeEventListener('mcpadel:refresh', handleRefresh);
   }, [loadAliases]);
 
+  const scopedTournaments = useMemo(() => {
+    if (!isAdmin || ownerFilter === 'all') return tournaments;
+    return tournaments.filter((t) => getTournamentOwner(t) === ownerFilter);
+  }, [tournaments, isAdmin, ownerFilter]);
+
+  const accountSummaries = useMemo(() => {
+    if (!isAdmin) return [];
+    return ALL_OWNER_ACCOUNTS.map((ownerId) => {
+      const list = tournaments.filter((t) => getTournamentOwner(t) === ownerId);
+      const uniquePlayers = new Set<string>();
+      let completedMatches = 0;
+      for (const t of list) {
+        for (const p of t.participants) uniquePlayers.add(p.name.trim().toLowerCase());
+        for (const r of t.rounds) completedMatches += r.matches.filter((m) => m.finished).length;
+      }
+      return {
+        ownerId,
+        tournaments: list.length,
+        matches: completedMatches,
+        players: uniquePlayers.size,
+      };
+    });
+  }, [tournaments, isAdmin]);
+
   const stats = useMemo(
-    () => computeFullPlayerAnalytics(tournaments, aliases),
-    [tournaments, aliases]
+    () => computeFullPlayerAnalytics(scopedTournaments, aliases),
+    [scopedTournaments, aliases]
   );
 
   const duplicateSuggestions = useMemo(
@@ -224,22 +278,30 @@ export default function StatsPage() {
     const optimistic: PlayerAliasMap = { ...aliases, [cleanAlias.toLowerCase()]: cleanCanonical };
     setAliases(optimistic);
     try {
-      window.localStorage.setItem(PLAYER_ALIASES_STORAGE_KEY, JSON.stringify(optimistic));
+      window.localStorage.setItem(scopedAliasStorageKey, JSON.stringify(optimistic));
     } catch {
       // ignore
     }
     try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...(currentAccount ? { 'x-mcpadel-account': currentAccount.username } : {}),
+      };
       const res = await fetch('/api/aliases', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ alias: cleanAlias, canonical: cleanCanonical }),
+        headers,
+        body: JSON.stringify({
+          alias: cleanAlias,
+          canonical: cleanCanonical,
+          ...(isAdmin ? { owner: aliasOwnerKey } : {}),
+        }),
       });
       if (res.ok) {
         const data = await res.json();
         if (data?.configured && data.aliases) {
           setAliases(data.aliases as PlayerAliasMap);
           try {
-            window.localStorage.setItem(PLAYER_ALIASES_STORAGE_KEY, JSON.stringify(data.aliases));
+            window.localStorage.setItem(scopedAliasStorageKey, JSON.stringify(data.aliases));
           } catch {
             // ignore
           }
@@ -260,22 +322,29 @@ export default function StatsPage() {
     delete next[aliasKey];
     setAliases(next);
     try {
-      window.localStorage.setItem(PLAYER_ALIASES_STORAGE_KEY, JSON.stringify(next));
+      window.localStorage.setItem(scopedAliasStorageKey, JSON.stringify(next));
     } catch {
       // ignore
     }
     try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...(currentAccount ? { 'x-mcpadel-account': currentAccount.username } : {}),
+      };
       const res = await fetch('/api/aliases', {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ alias: aliasKey }),
+        headers,
+        body: JSON.stringify({
+          alias: aliasKey,
+          ...(isAdmin ? { owner: aliasOwnerKey } : {}),
+        }),
       });
       if (res.ok) {
         const data = await res.json();
         if (data?.configured && data.aliases) {
           setAliases(data.aliases as PlayerAliasMap);
           try {
-            window.localStorage.setItem(PLAYER_ALIASES_STORAGE_KEY, JSON.stringify(data.aliases));
+            window.localStorage.setItem(scopedAliasStorageKey, JSON.stringify(data.aliases));
           } catch {
             // ignore
           }
@@ -288,14 +357,15 @@ export default function StatsPage() {
 
   const [visits, setVisits] = useState<VisitStats | null>(null);
   useEffect(() => {
+    if (!canViewWebsiteStats) return;
     fetch('/api/visit', { cache: 'no-store' })
       .then((r) => r.json())
       .then(setVisits)
       .catch(() => setVisits({ configured: true, error: 'failed' }));
-  }, []);
+  }, [canViewWebsiteStats]);
 
   const tabs: { id: Tab; label: string }[] = [
-    { id: 'site', label: isId ? 'Website' : 'Website' },
+    ...(canViewWebsiteStats ? [{ id: 'site' as Tab, label: isId ? 'Website' : 'Website' }] : []),
     { id: 'players', label: isId ? 'Pemain' : 'Players' },
     { id: 'courts', label: isId ? 'Lapangan' : 'Courts' },
   ];
@@ -331,12 +401,16 @@ export default function StatsPage() {
     .sort((a, b) => b.wins / b.matches - a.wins / a.matches || b.matches - a.matches)
     .slice(0, 5);
 
-  const empty = tournaments.length === 0;
+  const empty = scopedTournaments.length === 0;
 
   return (
     <AppShell title={isId ? 'Statistik' : 'Statistics'} showBack>
       <div className="space-y-4 pb-8">
-        <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-[var(--bg-elevated)] p-1">
+        <div
+          className={`grid gap-1.5 rounded-2xl bg-[var(--bg-elevated)] p-1 ${
+            tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
+          }`}
+        >
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -353,6 +427,31 @@ export default function StatsPage() {
           ))}
         </div>
 
+        {isAdmin && tab !== 'site' && (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {(['all', ...ALL_OWNER_ACCOUNTS] as const).map((owner) => {
+              const active = ownerFilter === owner;
+              return (
+                <button
+                  key={owner}
+                  type="button"
+                  onClick={() => {
+                    haptic();
+                    setOwnerFilter(owner);
+                  }}
+                  className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-bold transition ${
+                    active
+                      ? 'border-[var(--primary)] bg-[var(--primary)] text-[#F7F2E7]'
+                      : 'border-[var(--border-warm)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {owner === 'all' ? (isId ? 'Semua Akun' : 'All Accounts') : `@${owner}`}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {empty && tab !== 'site' && (
           <p className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 text-center text-xs text-[var(--text-secondary)]">
             {isId
@@ -361,8 +460,40 @@ export default function StatsPage() {
           </p>
         )}
 
-        {tab === 'site' && (
+        {tab === 'site' && canViewWebsiteStats && (
           <>
+            {isAdmin && (
+              <Accordion
+                title={isId ? 'Ringkasan per Akun' : 'Accounts Overview'}
+                icon={Users}
+                defaultOpen
+              >
+                <div className="space-y-2">
+                  {accountSummaries.map((row) => (
+                    <div
+                      key={row.ownerId}
+                      className="flex items-center justify-between gap-2 rounded-2xl bg-[var(--bg-surface-soft)] px-3 py-2.5 text-xs"
+                    >
+                      <span className="font-extrabold text-[var(--primary)]">@{row.ownerId}</span>
+                      <div className="flex items-center gap-3 text-[11px] text-[var(--text-secondary)]">
+                        <span>
+                          <b className="text-[var(--text-primary)]">{row.tournaments}</b>{' '}
+                          {isId ? 'sesi' : 'sessions'}
+                        </span>
+                        <span>
+                          <b className="text-[var(--text-primary)]">{row.matches}</b>{' '}
+                          {isId ? 'match' : 'matches'}
+                        </span>
+                        <span>
+                          <b className="text-[var(--text-primary)]">{row.players}</b>{' '}
+                          {isId ? 'pemain' : 'players'}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Accordion>
+            )}
             <Accordion
               title={isId ? 'Pengunjung (Visitors)' : 'Visitors'}
               icon={Eye}

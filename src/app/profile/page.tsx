@@ -10,6 +10,7 @@ import {
   Database,
   HardDrive,
   Image as ImageIcon,
+  Lock,
   LogOut,
   RefreshCw,
   Sparkles,
@@ -45,7 +46,21 @@ function formatBytes(bytes: number): string {
 }
 
 export default function ProfilePage() {
-  const { profile, updateProfile, tournaments, logout, settings, hydrated, haptic } = useApp();
+  const {
+    profile,
+    updateProfile,
+    tournaments,
+    logout,
+    settings,
+    hydrated,
+    haptic,
+    currentAccount,
+    isAdmin,
+    isDemo,
+    canUploadDocs,
+    canViewStorage,
+    canViewWebsiteStats,
+  } = useApp();
   const isId = settings.language === 'id';
 
   const [name, setName] = useState(profile.name);
@@ -57,6 +72,10 @@ export default function ProfilePage() {
   const [showRecapModal, setShowRecapModal] = useState(false);
 
   const loadStorageStats = () => {
+    if (!canViewStorage) {
+      setStorageLoading(false);
+      return;
+    }
     setStorageLoading(true);
     fetch('/api/storage-stats', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
@@ -68,11 +87,16 @@ export default function ProfilePage() {
   };
 
   useEffect(() => {
+    if (!canViewStorage) {
+      setStorageLoading(false);
+      return;
+    }
     loadStorageStats();
     const handlePullRefresh = () => loadStorageStats();
     window.addEventListener('mcpadel:refresh', handlePullRefresh);
     return () => window.removeEventListener('mcpadel:refresh', handlePullRefresh);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canViewStorage]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -116,7 +140,8 @@ export default function ProfilePage() {
               </div>
             </div>
             <span className="inline-flex items-center gap-1 rounded-full bg-[#D8B87E] px-3 py-1 text-xs font-extrabold text-[#2A1215] shrink-0">
-              MC Padel
+              {isAdmin ? 'ADMIN' : isDemo ? 'DEMO' : 'PRO'}
+              {currentAccount ? ` · @${currentAccount.username}` : ''}
             </span>
           </div>
 
@@ -152,34 +177,64 @@ export default function ProfilePage() {
                 {isId ? 'Statistik' : 'Statistics'}
               </span>
               <span className="block text-[11px] text-[var(--text-secondary)]">
-                {isId ? 'Website, pemain & lapangan' : 'Website, players & courts'}
+                {canViewWebsiteStats
+                  ? isId
+                    ? 'Website, pemain & lapangan'
+                    : 'Website, players & courts'
+                  : isId
+                  ? 'Pemain & lapangan'
+                  : 'Players & courts'}
               </span>
             </span>
           </span>
           <ChevronRight className="h-5 w-5 shrink-0 text-[var(--primary)]" />
         </Link>
 
-        <Link
-          href="/profile/documentation"
-          onClick={() => haptic()}
-          className="flex items-center justify-between gap-3 rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-4 shadow-xs"
-        >
-          <span className="flex items-center gap-3 min-w-0">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--gold-soft)] text-[var(--primary)]">
-              <Camera className="h-5 w-5" />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-sm font-extrabold text-[var(--text-primary)]">
-                {isId ? 'Galeri Dokumentasi' : 'Documentation Gallery'}
+        {canUploadDocs ? (
+          <Link
+            href="/profile/documentation"
+            onClick={() => haptic()}
+            className="flex items-center justify-between gap-3 rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-4 shadow-xs"
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--gold-soft)] text-[var(--primary)]">
+                <Camera className="h-5 w-5" />
               </span>
-              <span className="block text-[11px] text-[var(--text-secondary)]">
-                {totalPhotosCount} {isId ? 'foto' : 'photos'} · {photoSessionsCount}{' '}
-                {isId ? 'turnamen' : 'tournaments'}
+              <span className="min-w-0">
+                <span className="block text-sm font-extrabold text-[var(--text-primary)]">
+                  {isId ? 'Galeri Dokumentasi' : 'Documentation Gallery'}
+                </span>
+                <span className="block text-[11px] text-[var(--text-secondary)]">
+                  {totalPhotosCount} {isId ? 'foto' : 'photos'} · {photoSessionsCount}{' '}
+                  {isId ? 'turnamen' : 'tournaments'}
+                </span>
               </span>
             </span>
-          </span>
-          <ChevronRight className="h-5 w-5 shrink-0 text-[var(--text-muted)]" />
-        </Link>
+            <ChevronRight className="h-5 w-5 shrink-0 text-[var(--text-muted)]" />
+          </Link>
+        ) : (
+          <div className="flex items-center justify-between gap-3 rounded-3xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)]/80 p-4 opacity-85">
+            <span className="flex items-center gap-3 min-w-0">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--bg-elevated)] text-[var(--text-muted)]">
+                <Lock className="h-5 w-5" />
+              </span>
+              <span className="min-w-0">
+                <span className="flex items-center gap-2 text-sm font-extrabold text-[var(--text-primary)]">
+                  {isId ? 'Galeri Dokumentasi' : 'Documentation Gallery'}
+                  <span className="rounded-full bg-[var(--gold-soft)] border border-[var(--gold)]/50 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-[var(--primary)]">
+                    PRO
+                  </span>
+                </span>
+                <span className="block text-[11px] text-[var(--text-muted)]">
+                  {isId
+                    ? 'Terkunci pada akun Demo — tersedia di paket Pro'
+                    : 'Locked on Demo account — available in Pro plan'}
+                </span>
+              </span>
+            </span>
+            <Lock className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+          </div>
+        )}
 
         <button
           type="button"
@@ -207,7 +262,8 @@ export default function ProfilePage() {
           <ChevronRight className="h-5 w-5 shrink-0 text-[var(--text-muted)]" />
         </button>
 
-        {/* Storage Usage Card */}
+        {/* Storage Usage Card (hidden on Demo accounts) */}
+        {canViewStorage && (
         <div className="rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 space-y-3.5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 font-display text-base font-bold">
@@ -323,6 +379,7 @@ export default function ProfilePage() {
             </div>
           ) : null}
         </div>
+        )}
 
         {/* Profile Form */}
         <div className="rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 space-y-3">

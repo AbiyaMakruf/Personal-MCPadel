@@ -10,6 +10,7 @@ import {
   ChevronsUpDown,
   ChevronUp,
   ExternalLink,
+  Lock,
   MapPin,
   Search,
   Trash2,
@@ -22,8 +23,15 @@ import { useApp } from '@/context/AppContext';
 import { getFormatDef } from '@/lib/matchmaker';
 
 export default function ProfileDocumentationPage() {
-  const { tournaments, updateTournament, refreshTournaments, hydrated, settings, haptic } =
-    useApp();
+  const {
+    tournaments,
+    updateTournament,
+    refreshTournaments,
+    hydrated,
+    settings,
+    haptic,
+    canUploadDocs,
+  } = useApp();
   const isId = settings.language === 'id';
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -126,6 +134,41 @@ export default function ProfileDocumentationPage() {
       setDeleting(false);
     }
   };
+
+  if (hydrated && !canUploadDocs) {
+    return (
+      <AppShell
+        title={isId ? 'MC Padel · Galeri Dokumentasi' : 'MC Padel · Documentation'}
+        showBack
+      >
+        <div className="mt-6 rounded-3xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] p-8 text-center space-y-3 shadow-xs">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--gold-soft)] text-[var(--primary)]">
+            <Lock className="h-7 w-7" />
+          </div>
+          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--gold)]/50 bg-[var(--gold-soft)] px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[var(--primary)]">
+            PRO FEATURE
+          </span>
+          <h1 className="font-display text-lg font-extrabold text-[var(--text-primary)]">
+            {isId ? 'Fitur Dokumentasi Terkunci' : 'Documentation Feature Locked'}
+          </h1>
+          <p className="text-xs leading-relaxed text-[var(--text-secondary)] max-w-xs mx-auto">
+            {isId
+              ? 'Upload & galeri foto dokumentasi pertandingan tidak tersedia pada akun Demo. Fitur ini akan hadir pada paket Pro.'
+              : 'Match photo uploads and the documentation gallery are locked on Demo accounts and available in the Pro plan.'}
+          </p>
+          <div className="pt-2">
+            <Link
+              href="/profile"
+              onClick={() => haptic()}
+              className="inline-flex items-center justify-center rounded-2xl bg-[var(--primary)] px-5 py-2.5 text-xs font-bold text-[#F7F2E7]"
+            >
+              {isId ? 'Kembali ke Profil' : 'Back to Profile'}
+            </Link>
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell

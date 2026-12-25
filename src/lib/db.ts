@@ -89,6 +89,20 @@ export async function ensureSchema(): Promise<void> {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS account_player_aliases (
+      owner_id TEXT NOT NULL,
+      alias TEXT NOT NULL,
+      canonical TEXT NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (owner_id, alias)
+    )
+  `;
+  await sql`
+    INSERT INTO account_player_aliases (owner_id, alias, canonical, updated_at)
+    SELECT 'zhorif', alias, canonical, updated_at FROM player_aliases
+    ON CONFLICT (owner_id, alias) DO NOTHING
+  `;
   schemaReady = true;
 }
 
@@ -116,6 +130,33 @@ export async function dbListTournaments(): Promise<Tournament[]> {
   const sql = getSql();
   const rows = await sql`
     SELECT data FROM tournaments
+    ORDER BY updated_at DESC
+  `;
+  return rows.map((r) => r.data as Tournament);
+}
+
+export async function dbListTournamentsByOwner(ownerId?: string): Promise<Tournament[]> {
+  await ensureSchema();
+  const sql = getSql();
+  if (!ownerId || ownerId === 'all') {
+    const rows = await sql`
+      SELECT data FROM tournaments
+      ORDER BY updated_at DESC
+    `;
+    return rows.map((r) => r.data as Tournament);
+  }
+  const normalized = ownerId.trim().toLowerCase();
+  if (normalized === 'zhorif') {
+    const rows = await sql`
+      SELECT data FROM tournaments
+      WHERE COALESCE(NULLIF(LOWER(data->>'ownerId'), ''), 'zhorif') = 'zhorif'
+      ORDER BY updated_at DESC
+    `;
+    return rows.map((r) => r.data as Tournament);
+  }
+  const rows = await sql`
+    SELECT data FROM tournaments
+    WHERE LOWER(COALESCE(data->>'ownerId', '')) = ${normalized}
     ORDER BY updated_at DESC
   `;
   return rows.map((r) => r.data as Tournament);
