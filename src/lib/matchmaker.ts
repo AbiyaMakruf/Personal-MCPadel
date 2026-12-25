@@ -113,7 +113,11 @@ export function estimateAmericanoFullPlan(
         Math.ceil((b * Math.max(0, b - 1)) / 2)
       );
     } else {
-      exactUniqueMatches = Math.max(1, Math.ceil((participantCount * (participantCount - 1)) / 4));
+      const rawTotal = (participantCount * (participantCount - 1)) / 4;
+      exactUniqueMatches = Math.max(
+        1,
+        courtUsage === 'fill_all' ? Math.floor(rawTotal) : Math.ceil(rawTotal)
+      );
     }
   }
 
@@ -413,6 +417,8 @@ function buildHistoryMatrices(rounds: Round[]) {
   const opponentCount = new Map<string, number>();
   const gamesPlayed = new Map<string, number>();
   const lastPartnerPairs = new Set<string>();
+  const lastRestRound = new Map<string, number>();
+  const restPairCount = new Map<string, number>();
 
   const inc = (map: Map<string, number>, a: string, b: string) => {
     const key = pairKey(a, b);
@@ -439,9 +445,146 @@ function buildHistoryMatrices(rounds: Round[]) {
         }
       }
     }
+
+    for (let i = 0; i < r.restingIds.length; i++) {
+      const rid = r.restingIds[i];
+      lastRestRound.set(rid, r.number);
+      for (let j = i + 1; j < r.restingIds.length; j++) {
+        inc(restPairCount, rid, r.restingIds[j]);
+      }
+    }
   });
 
-  return { partnerCount, opponentCount, gamesPlayed, lastPartnerPairs };
+  return {
+    partnerCount,
+    opponentCount,
+    gamesPlayed,
+    lastPartnerPairs,
+    lastRestRound,
+    restPairCount,
+  };
+}
+
+function binomialCount(n: number, k: number): number {
+  if (k < 0 || k > n) return 0;
+  if (k === 0 || k === n) return 1;
+  const r = Math.min(k, n - k);
+  let res = 1;
+  for (let i = 1; i <= r; i++) {
+    res = (res * (n - r + i)) / i;
+  }
+  return Math.round(res);
+}
+
+/**
+ * Globally select who plays vs who rests in a round to eliminate repeated rest pairs,
+ * prevent consecutive rests, balance play streaks, and (when provided) minimize partner repeats.
+ */
+function selectOptimalPlayingPool(
+  baseIds: string[],
+  targetPlayingCount: number,
+  roundNumber: number,
+  effectiveGamesPlayed: (id: string) => number,
+  lastRestRound: Map<string, number>,
+  restPairCount: Map<string, number>,
+  evaluatePoolPairingCost?: (playingPool: string[]) => number
+): string[] {
+  if (baseIds.length <= targetPlayingCount) {
+    return [...baseIds];
+  }
+
+  // Randomize base tie order so we never lock onto participants[] index order
+  const shuffled = shuffleArray(baseIds);
+  shuffled.sort((a, b) => effectiveGamesPlayed(a) - effectiveGamesPlayed(b));
+
+  const cutoffGames = effectiveGamesPlayed(shuffled[targetPlayingCount - 1]);
+  const mandatory = shuffled.filter((id) => effectiveGamesPlayed(id) < cutoffGames);
+  const tieTier = shuffled.filter((id) => effectiveGamesPlayed(id) === cutoffGames);
+  const aboveTier = shuffled.filter((id) => effectiveGamesPlayed(id) > cutoffGames);
+  const needFromTier = targetPlayingCount - mandatory.length;
+
+  if (needFromTier <= 0) {
+    return mandatory.slice(0, targetPlayingCount);
+  }
+  if (needFromTier >= tieTier.length) {
+    return [...mandatory, ...tieTier].slice(0, targetPlayingCount);
+  }
+
+  const calcRestPenalty = (restIds: string[]): number => {
+    let penalty = 0;
+    for (let i = 0; i < restIds.length; i++) {
+      const id = restIds[i];
+      const lr = lastRestRound.get(id) || 0;
+      if (lr === roundNumber - 1) {
+        penalty += 1000; // strongly avoid consecutive rests
+      }
+      // Prefer resting players who rested longest ago (or never rested: lr === 0)
+      penalty += lr * 15;
+      for (let j = i + 1; j < restIds.length; j++) {
+        penalty += getPairCount(restPairCount, id, restIds[j]) * 80;
+      }
+    }
+    return penalty;
+  };
+
+  if (binomialCount(tieTier.length, needFromTier) <= 252) {
+    const candidates: { pool: string[]; restPenalty: number }[] = [];
+    const current: number[] = [];
+
+    const walk = (start: number) => {
+      if (current.length === needFromTier) {
+        const chosenSet = new Set(current);
+        const picked = current.map((idx) => tieTier[idx]);
+        const restFromTier = tieTier.filter((_, idx) => !chosenSet.has(idx));
+        const pool = [...mandatory, ...picked];
+        const restAll = [...restFromTier, ...aboveTier];
+        let penalty = calcRestPenalty(restAll);
+        // 1-round lookahead: if picked players in tieTier equal the rest size, avoid leaving a previously-paired rest group for next round
+        if (picked.length === restAll.length && picked.length >= 2) {
+          for (let a = 0; a < picked.length; a++) {
+            for (let b = a + 1; b < picked.length; b++) {
+              penalty += getPairCount(restPairCount, picked[a], picked[b]) * 60;
+            }
+          }
+        }
+        candidates.push({
+          pool,
+          restPenalty: penalty,
+        });
+        return;
+      }
+      for (let i = start; i <= tieTier.length - (needFromTier - current.length); i++) {
+        current.push(i);
+        walk(i + 1);
+        current.pop();
+      }
+    };
+    walk(0);
+
+    candidates.sort((a, b) => a.restPenalty - b.restPenalty);
+    const topSlice = candidates.slice(0, evaluatePoolPairingCost ? 24 : 8);
+
+    let bestPool = topSlice[0].pool;
+    let bestTotal = Infinity;
+    for (const cand of topSlice) {
+      const pairCost = evaluatePoolPairingCost ? evaluatePoolPairingCost(cand.pool) : 0;
+      const total = cand.restPenalty + pairCost + Math.random() * 0.5;
+      if (total < bestTotal) {
+        bestTotal = total;
+        bestPool = cand.pool;
+      }
+    }
+    return bestPool;
+  }
+
+  // Fallback for large pools: sort tieTier by most recently rested first (longest streak rests)
+  const sortedTier = [...tieTier].sort((a, b) => {
+    const la = lastRestRound.get(a) || 0;
+    const lb = lastRestRound.get(b) || 0;
+    if (la !== lb) return lb - la;
+    return Math.random() - 0.5;
+  });
+  return [...mandatory, ...sortedTier.slice(0, needFromTier)];
 }
 
 function getPairCount(map: Map<string, number>, a: string, b: string): number {
@@ -787,8 +930,14 @@ export function generateRounds(
 
   for (let rIdx = 0; rIdx < count; rIdx++) {
     const roundNumber = startRoundNum + rIdx;
-    const { partnerCount, opponentCount, gamesPlayed, lastPartnerPairs } =
-      buildHistoryMatrices(allRounds);
+    const {
+      partnerCount,
+      opponentCount,
+      gamesPlayed,
+      lastPartnerPairs,
+      lastRestRound,
+      restPairCount,
+    } = buildHistoryMatrices(allRounds);
 
     // Determine how many courts can actually be filled
     const possibleMatches = Math.min(
@@ -858,8 +1007,13 @@ export function generateRounds(
         orderedIds = [...lbIds, ...missing];
       }
     } else {
-      // Prioritize those with fewest effective games played for fairness / catch-up
-      orderedIds.sort((a, b) => effectiveGamesPlayed(a) - effectiveGamesPlayed(b));
+      // Prioritize fewest effective games played, then most recently rested, with random tie-breaker
+      orderedIds = shuffleArray(orderedIds).sort((a, b) => {
+        const ga = effectiveGamesPlayed(a);
+        const gb = effectiveGamesPlayed(b);
+        if (ga !== gb) return ga - gb;
+        return (lastRestRound.get(b) || 0) - (lastRestRound.get(a) || 0);
+      });
     }
 
     const matches: Match[] = [];
@@ -1367,99 +1521,142 @@ export function generateRounds(
             ? Math.min(possibleMatches, americanoPlan.exactUniqueMatches - existingMatchesCount)
             : possibleMatches;
 
-        let playingPool: string[];
-        if (isMix && !teamBased && !singleBased) {
-          const maxPerGender = targetMatchesThisRound * 2;
-          const males = orderedIds.filter((id) => pMap.get(id)?.gender === 'M');
-          const females = orderedIds.filter((id) => pMap.get(id)?.gender === 'F');
-          const pickedM = males.slice(0, maxPerGender);
-          const pickedF = females.slice(0, maxPerGender);
-          const selectedSet = new Set([...pickedM, ...pickedF]);
-          const rest = orderedIds.filter((id) => !selectedSet.has(id));
-          playingPool = [...pickedM, ...pickedF, ...rest].slice(0, targetMatchesThisRound * 4);
-        } else {
-          playingPool = orderedIds.slice(0, targetMatchesThisRound * 4);
-        }
+        const build2v2PodsForPool = (poolInput: string[]) => {
+          const avail = [...poolInput];
+          const pods: string[][] = [];
 
-        // 2v2 Americano: build pods minimizing incremental pairwise cost + 2-opt cross-court optimization
-        const avail = [...playingPool];
-        const pods: string[][] = [];
+          for (let c = 0; c < targetMatchesThisRound; c++) {
+            if (avail.length < 4) break;
+            const anchor = avail.shift()!;
+            const pod = [anchor];
 
-        for (let c = 0; c < targetMatchesThisRound; c++) {
-          if (avail.length < 4) break;
-          const anchor = avail.shift()!;
-          const pod = [anchor];
+            while (pod.length < 4 && avail.length > 0) {
+              const needM = isMix
+                ? Math.max(0, 2 - pod.filter((id) => pMap.get(id)?.gender === 'M').length)
+                : 0;
+              const needF = isMix
+                ? Math.max(0, 2 - pod.filter((id) => pMap.get(id)?.gender === 'F').length)
+                : 0;
 
-          while (pod.length < 4 && avail.length > 0) {
-            const needM = isMix
-              ? Math.max(0, 2 - pod.filter((id) => pMap.get(id)?.gender === 'M').length)
-              : 0;
-            const needF = isMix
-              ? Math.max(0, 2 - pod.filter((id) => pMap.get(id)?.gender === 'F').length)
-              : 0;
+              let bestIdx = 0;
+              let bestCost = Infinity;
 
-            let bestIdx = 0;
-            let bestCost = Infinity;
-
-            for (let i = 0; i < avail.length; i++) {
-              const cand = avail[i];
-              let cost = 0;
-              for (const member of pod) {
-                cost +=
-                  getPairCount(partnerCount, member, cand) * 4 +
-                  getPairCount(opponentCount, member, cand) +
-                  (lastPartnerPairs.has(pairKey(member, cand)) ? 3 : 0);
+              for (let i = 0; i < avail.length; i++) {
+                const cand = avail[i];
+                let cost = 0;
+                for (const member of pod) {
+                  cost +=
+                    getPairCount(partnerCount, member, cand) * 4 +
+                    getPairCount(opponentCount, member, cand) +
+                    (lastPartnerPairs.has(pairKey(member, cand)) ? 3 : 0);
+                }
+                if (isMix) {
+                  const g = pMap.get(cand)?.gender;
+                  if (g === 'M' && needM === 0) cost += 60;
+                  if (g === 'F' && needF === 0) cost += 60;
+                }
+                if (cost < bestCost) {
+                  bestCost = cost;
+                  bestIdx = i;
+                }
               }
-              if (isMix) {
-                const g = pMap.get(cand)?.gender;
-                if (g === 'M' && needM === 0) cost += 60;
-                if (g === 'F' && needF === 0) cost += 60;
-              }
-              if (cost < bestCost) {
-                bestCost = cost;
-                bestIdx = i;
-              }
+
+              const chosen = avail.splice(bestIdx, 1)[0];
+              pod.push(chosen);
             }
 
-            const chosen = avail.splice(bestIdx, 1)[0];
-            pod.push(chosen);
+            pods.push(pod);
           }
 
-          pods.push(pod);
-        }
+          const podBestPenalty = (p: string[]) => {
+            const [tA, tB] = formBalancedDoublesMatch(p, partnerCount, opponentCount, isMix, pMap);
+            return doublesPairingPenalty(tA, tB, partnerCount, opponentCount, isMix, pMap);
+          };
 
-        // Fast 2-opt swap pass across pods in this round to reduce total repetition on trailing courts
-        const podBestPenalty = (p: string[]) => {
-          const [tA, tB] = formBalancedDoublesMatch(p, partnerCount, opponentCount, isMix, pMap);
-          return doublesPairingPenalty(tA, tB, partnerCount, opponentCount, isMix, pMap);
-        };
-
-        for (let pass = 0; pass < 3; pass++) {
-          let improved = false;
-          for (let i = 0; i < pods.length; i++) {
-            for (let j = i + 1; j < pods.length; j++) {
-              const baseScore = podBestPenalty(pods[i]) + podBestPenalty(pods[j]);
-              let swapped = false;
-              for (let ai = 0; ai < 4 && !swapped; ai++) {
-                for (let bj = 0; bj < 4 && !swapped; bj++) {
-                  const candI = [...pods[i]];
-                  const candJ = [...pods[j]];
-                  const tmp = candI[ai];
-                  candI[ai] = candJ[bj];
-                  candJ[bj] = tmp;
-                  const nextScore = podBestPenalty(candI) + podBestPenalty(candJ);
-                  if (nextScore < baseScore) {
-                    pods[i] = candI;
-                    pods[j] = candJ;
-                    improved = true;
-                    swapped = true;
+          for (let pass = 0; pass < 3; pass++) {
+            let improved = false;
+            for (let i = 0; i < pods.length; i++) {
+              for (let j = i + 1; j < pods.length; j++) {
+                const baseScore = podBestPenalty(pods[i]) + podBestPenalty(pods[j]);
+                let swapped = false;
+                for (let ai = 0; ai < 4 && !swapped; ai++) {
+                  for (let bj = 0; bj < 4 && !swapped; bj++) {
+                    const candI = [...pods[i]];
+                    const candJ = [...pods[j]];
+                    const tmp = candI[ai];
+                    candI[ai] = candJ[bj];
+                    candJ[bj] = tmp;
+                    const nextScore = podBestPenalty(candI) + podBestPenalty(candJ);
+                    if (nextScore < baseScore) {
+                      pods[i] = candI;
+                      pods[j] = candJ;
+                      improved = true;
+                      swapped = true;
+                    }
                   }
                 }
               }
             }
+            if (!improved) break;
           }
-          if (!improved) break;
+
+          return pods;
+        };
+
+        const evaluate2v2PoolCost = (candPool: string[]): number => {
+          const candPods = build2v2PodsForPool(candPool);
+          let totalCost = 0;
+          for (const pod of candPods) {
+            const [tA, tB] = formBalancedDoublesMatch(
+              pod,
+              partnerCount,
+              opponentCount,
+              isMix,
+              pMap
+            );
+            totalCost +=
+              getPairCount(partnerCount, tA[0], tA[1]) * 50 +
+              getPairCount(partnerCount, tB[0], tB[1]) * 50 +
+              (lastPartnerPairs.has(pairKey(tA[0], tA[1])) ? 25 : 0) +
+              (lastPartnerPairs.has(pairKey(tB[0], tB[1])) ? 25 : 0) +
+              doublesPairingPenalty(tA, tB, partnerCount, opponentCount, isMix, pMap);
+          }
+          return totalCost;
+        };
+
+        let playingPool: string[];
+        if (isMix && !teamBased && !singleBased) {
+          const maxPerGender = targetMatchesThisRound * 2;
+          const males = selectOptimalPlayingPool(
+            baseIds.filter((id) => pMap.get(id)?.gender === 'M'),
+            maxPerGender,
+            roundNumber,
+            effectiveGamesPlayed,
+            lastRestRound,
+            restPairCount
+          );
+          const females = selectOptimalPlayingPool(
+            baseIds.filter((id) => pMap.get(id)?.gender === 'F'),
+            maxPerGender,
+            roundNumber,
+            effectiveGamesPlayed,
+            lastRestRound,
+            restPairCount
+          );
+          playingPool = [...males, ...females].slice(0, targetMatchesThisRound * 4);
+        } else {
+          playingPool = selectOptimalPlayingPool(
+            baseIds,
+            targetMatchesThisRound * 4,
+            roundNumber,
+            effectiveGamesPlayed,
+            lastRestRound,
+            restPairCount,
+            evaluate2v2PoolCost
+          );
         }
+
+        const pods = build2v2PodsForPool(playingPool);
 
         pods.forEach((pod, c) => {
           const [sideA, sideB] = formBalancedDoublesMatch(

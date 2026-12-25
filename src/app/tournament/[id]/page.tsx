@@ -478,12 +478,29 @@ function TournamentDetailContent() {
         updatedMatches.flatMap((m) => [...m.sideA, ...m.sideB])
       );
       const restingIds = activeIds.filter((id) => !assignedIds.has(id));
+      const updatedRound = { ...targetRound, matches: updatedMatches, restingIds };
+      const hasStarted = prev.rounds.some((r) =>
+        r.matches.some((m) => m.finished || m.scoreA > 0 || m.scoreB > 0)
+      );
+
+      if (
+        targetRound.number === 1 &&
+        !hasStarted &&
+        prev.rounds.length > 1 &&
+        !isDynamicRankingFormat(prev.format) &&
+        prev.format !== 'knockout' &&
+        prev.format !== 'group_stage'
+      ) {
+        const nextSubsequent = generateRounds(prev, prev.rounds.length - 1, [updatedRound]);
+        return {
+          ...prev,
+          rounds: [updatedRound, ...nextSubsequent],
+        };
+      }
 
       return {
         ...prev,
-        rounds: prev.rounds.map((r) =>
-          r.id === roundId ? { ...r, matches: updatedMatches, restingIds } : r
-        ),
+        rounds: prev.rounds.map((r) => (r.id === roundId ? updatedRound : r)),
       };
     });
   };

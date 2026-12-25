@@ -1,11 +1,17 @@
 # Project Handoff — MC Padel
 
-- **Last Updated:** 2026-12-22 02:34 +07:00
-- **Last Device:** Windows
-- **Active Branch / Commit:** `main` (Court Reveal intro on `/live/[id]`)
+- **Last Updated:** 2026-12-25 13:02 +07:00
+- **Last Device:** macOS
+- **Active Branch / Commit:** `main` (Global rest/partner rotation + manual Round 1 auto-regeneration)
 - **Live Production URL:** `https://mcpadel.my.id`
 
 ## Completed
+- **Global Rest & Partner Rotation Optimizer (`src/lib/matchmaker.ts`):**
+  - Replaced `participants`-index-biased stable sort with `selectOptimalPlayingPool` + `lastRestRound` / `restPairCount` tracking and 1-round lookahead.
+  - Updated `estimateAmericanoFullPlan` (`fill_all`) for 2v2 Americano (`6p / 1c` = `7` rounds matching PDLUP).
+  - Verified on 6 players (`Vatya`, `Fida`, `Abiya Makruf`, `Zidane`, `Izmi`, `Dina`, 1 court): **7/7 unique rest pairs**, **14/14 unique partner pairs**, **0 consecutive rests**, and fair `4–5` games per player — plus **7/7 unique rest pairs** in the R2 late-joiner scenario.
+- **Manual Customize Round 1 Auto-Regeneration (`src/app/tournament/[id]/page.tsx`):**
+  - Editing Round 1 manually in *Customize Round* **before Round 1 starts** now automatically regenerates Rounds 2..N around the customized Round 1 (matching Reshuffle behavior). Editing Round 2+ or editing after Round 1 has started leaves subsequent rounds untouched.
 - **Court Reveal Intro on `/live/[id]` (`src/app/live/[id]/page.tsx`, `src/components/LiveIntroOverlay.tsx`):** Integrated the approved `court-reveal` sliding burgundy court-door intro animation onto shared live links (`/live/[id]`) with real tournament name, format, optional location (hidden when empty), and live status. Triggers once on page open (~2.4s auto-open + Skip button) and never re-triggers on background polling.
 - **Live Intro Animation Showcase (`/live/demo`):** Added reusable `src/components/LiveIntroOverlay.tsx` + GPU-accelerated keyframes in `src/app/globals.css` + standalone preview page `src/app/live/demo/page.tsx` showcasing 3 MC Padel styles (`court-reveal`, `luxury-splash`, `rally-loader`) with auto-advance (~2.4s), Skip button, Replay, Light/Dark toggle, and shareable `?style=` link copy (without modifying `/live/[id]`).
 - **Remove `/discover` Page:** Deleted `src/app/discover/page.tsx` and updated `src/app/not-found.tsx` to remove the `/discover` link/`Compass` icon, replacing the secondary actions with a full-width Go Back button.
