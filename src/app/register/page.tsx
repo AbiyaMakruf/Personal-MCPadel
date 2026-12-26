@@ -419,8 +419,8 @@ export default function RegisterPage() {
               </p>
               <p>
                 {isId
-                  ? '2. Privasi Profil: Anda dapat mengatur profil sebagai Public atau Private. Email, nomor handphone, dan tanggal lahir tidak pernah ditampilkan pada profil publik.'
-                  : '2. Profile Privacy: You control Public or Private visibility. Email, phone number, and date of birth are never shown publicly.'}
+                  ? '2. Privasi & Akses Admin: Anda dapat mengatur profil sebagai Public atau Private (di mode Private hanya foto, nama, bio & total sesi yang tampil). Email, nomor handphone, gender, dan tanggal lahir tidak pernah ditampilkan ke publik, namun dapat diakses oleh Administrator MC Padel untuk statistik komunitas & operasional.'
+                  : '2. Privacy & Admin Access: You can set Public or Private visibility (Private shows avatar, name, bio & total sessions only). Email, phone, gender, and date of birth are never public, but may be viewed by MC Padel Administrators for community statistics & operations.'}
               </p>
               <p>
                 {isId

@@ -490,13 +490,16 @@ export async function dbListAllPlayers(): Promise<
     avatar_url: string | null;
     is_public: boolean;
     gender: string | null;
+    date_of_birth: string | null;
+    phone: string | null;
+    bio: string | null;
     created_at: string;
   }>
 > {
   await ensureSchema();
   const sql = getSql();
   const rows = await sql`
-    SELECT id, name, username, email, avatar_url, is_public, gender, created_at
+    SELECT id, name, username, email, avatar_url, is_public, gender, date_of_birth, phone, bio, created_at
     FROM users
     WHERE role = 'player'
     ORDER BY created_at DESC
@@ -509,6 +512,9 @@ export async function dbListAllPlayers(): Promise<
     avatar_url: string | null;
     is_public: boolean;
     gender: string | null;
+    date_of_birth: string | null;
+    phone: string | null;
+    bio: string | null;
     created_at: string;
   }>;
 }

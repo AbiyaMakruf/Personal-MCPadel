@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { put } from '@vercel/blob';
-import { dbUpdateUserProfile, isDbConfigured } from '@/lib/db';
+import { del, put } from '@vercel/blob';
+import { dbFindUserById, dbUpdateUserProfile, isDbConfigured } from '@/lib/db';
 import { getRequestAccountAsync } from '@/lib/serverAuth';
 
 const ALLOWED_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
@@ -41,6 +41,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const existing = await dbFindUserById(account.id);
     const ext = contentType === 'image/png' ? 'png' : contentType === 'image/webp' ? 'webp' : 'jpg';
     const pathname = `avatars/${account.id}/${Date.now()}.${ext}`;
     const blob = await put(pathname, file, {
@@ -49,9 +50,43 @@ export async function POST(req: NextRequest) {
     });
 
     await dbUpdateUserProfile(account.id, { avatarUrl: blob.url });
+
+    // Best-effort cleanup of old avatar blob
+    if (existing?.avatar_url && existing.avatar_url.includes('.blob.vercel-storage.com/')) {
+      del(existing.avatar_url).catch(() => {});
+    }
+
     return NextResponse.json({ ok: true, avatarUrl: blob.url });
   } catch (err) {
     console.error('POST /api/player/avatar error:', err);
     return NextResponse.json({ error: 'Failed to upload avatar.' }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const account = await getRequestAccountAsync(req);
+  if (!account || account.role !== 'player' || !account.id) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  if (!isDbConfigured()) {
+    return NextResponse.json({ error: 'Database not configured' }, { status: 503 });
+  }
+
+  try {
+    const existing = await dbFindUserById(account.id);
+    await dbUpdateUserProfile(account.id, { avatarUrl: null });
+
+    if (
+      process.env.BLOB_READ_WRITE_TOKEN &&
+      existing?.avatar_url &&
+      existing.avatar_url.includes('.blob.vercel-storage.com/')
+    ) {
+      await del(existing.avatar_url).catch(() => {});
+    }
+
+    return NextResponse.json({ ok: true, avatarUrl: null });
+  } catch (err) {
+    console.error('DELETE /api/player/avatar error:', err);
+    return NextResponse.json({ error: 'Failed to delete avatar.' }, { status: 500 });
   }
 }

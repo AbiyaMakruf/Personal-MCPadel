@@ -1,55 +1,31 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import {
   Calendar,
   ExternalLink,
   Loader2,
   MapPin,
+  RefreshCw,
   Trash2,
   Trophy,
   X,
 } from 'lucide-react';
+import AvatarLightbox from '@/components/AvatarLightbox';
 import PlayerShell from '@/components/PlayerShell';
 import { useApp } from '@/context/AppContext';
-import type { PersonalPlayerSummary, PlayerSessionEntry } from '@/lib/playerProfileStats';
-
-interface PlayerMeResponse {
-  user: {
-    id: string;
-    name: string;
-    username: string;
-    avatarUrl: string | null;
-    isPublic: boolean;
-  };
-  summary: PersonalPlayerSummary;
-}
+import { usePlayerData } from '@/context/PlayerDataContext';
+import type { PlayerSessionEntry } from '@/lib/playerProfileStats';
 
 export default function PlayerHistoryPage() {
   const { settings, haptic } = useApp();
+  const { user, summary, loading, refreshing, refresh, removeSessionLocal } = usePlayerData();
   const isId = settings.language === 'id';
 
-  const [data, setData] = useState<PlayerMeResponse | null>(null);
-  const [loading, setLoading] = useState(true);
   const [removeTarget, setRemoveTarget] = useState<PlayerSessionEntry | null>(null);
   const [removing, setRemoving] = useState(false);
-
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch('/api/player/me', { cache: 'no-store' });
-      if (res.ok) {
-        setData(await res.json());
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  const [showAvatar, setShowAvatar] = useState(false);
 
   const handleConfirmRemove = async () => {
     if (!removeTarget) return;
@@ -65,39 +41,59 @@ export default function PlayerHistoryPage() {
         }),
       });
       if (res.ok) {
+        removeSessionLocal(removeTarget.tournamentId, removeTarget.participantId);
         setRemoveTarget(null);
-        await loadData();
       }
     } finally {
       setRemoving(false);
     }
   };
 
-  const totals = data?.summary.totals;
-  const sessions = data?.summary.sessions || [];
+  const totals = summary?.totals;
+  const sessions = summary?.sessions || [];
 
   return (
     <PlayerShell title={isId ? 'Riwayat Match' : 'Match History'}>
       <div className="space-y-4">
         {/* Compact Summary Strip */}
         <div className="rounded-3xl bg-gradient-to-br from-[#6B1D26] via-[#4E1219] to-[#2A1215] p-4 text-[#F7F2E7] shadow-md border border-[var(--gold)]/45">
-          {data?.user && (
-            <div className="mb-3 flex items-center gap-2.5">
-              {data.user.avatarUrl ? (
-                <img
-                  src={data.user.avatarUrl}
-                  alt={data.user.name}
-                  className="h-10 w-10 rounded-full object-cover ring-2 ring-[#D8B87E]"
-                />
-              ) : (
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#D8B87E]/25 font-display text-sm font-extrabold text-[#F3E8D2] ring-2 ring-[#D8B87E]">
-                  {data.user.name.slice(0, 1).toUpperCase()}
-                </span>
-              )}
-              <div className="min-w-0">
-                <p className="font-display text-base font-extrabold truncate">{data.user.name}</p>
-                <p className="text-[11px] text-[#D8B87E] truncate">@{data.user.username}</p>
+          {user && (
+            <div className="mb-3 flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setShowAvatar(true)}
+                  aria-label="Preview profile picture"
+                  className="shrink-0 rounded-full focus:outline-none hover:opacity-90 transition"
+                >
+                  {user.avatarUrl ? (
+                    <img
+                      src={user.avatarUrl}
+                      alt={user.name}
+                      className="h-10 w-10 rounded-full object-cover ring-2 ring-[#D8B87E]"
+                    />
+                  ) : (
+                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#D8B87E]/25 font-display text-sm font-extrabold text-[#F3E8D2] ring-2 ring-[#D8B87E]">
+                      {user.name.slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                </button>
+                <div className="min-w-0">
+                  <p className="font-display text-base font-extrabold truncate">{user.name}</p>
+                  <p className="text-[11px] text-[#D8B87E] truncate">@{user.username}</p>
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  haptic();
+                  refresh(true);
+                }}
+                aria-label="Refresh match history"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#F3E8D2] hover:bg-white/20 transition"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              </button>
             </div>
           )}
 
@@ -124,7 +120,7 @@ export default function PlayerHistoryPage() {
         </div>
 
         {/* Linked Sessions List */}
-        {loading ? (
+        {loading && !summary ? (
           <div className="space-y-2.5">
             {[1, 2].map((i) => (
               <div
@@ -141,12 +137,8 @@ export default function PlayerHistoryPage() {
             </h2>
             <p className="text-xs leading-relaxed text-[var(--text-secondary)] max-w-xs mx-auto">
               {isId
-                ? 'Sebutkan username kamu (@' +
-                  (data?.user.username || 'username') +
-                  ') ke host MC Padel agar riwayat pertandingan otomatis masuk ke sini.'
-                : 'Share your username (@' +
-                  (data?.user.username || 'username') +
-                  ') with MC Padel hosts so your matches appear here automatically.'}
+                ? `Sebutkan username kamu (@${user?.username || 'username'}) ke host MC Padel agar riwayat pertandingan otomatis masuk ke sini.`
+                : `Share your username (@${user?.username || 'username'}) with MC Padel hosts so your matches appear here automatically.`}
             </p>
           </div>
         ) : (
@@ -207,7 +199,7 @@ export default function PlayerHistoryPage() {
                       </span>
                     </span>
                     <span className="block text-[11px] font-bold text-[var(--text-secondary)]">
-                      {s.points} {isId ? 'pts' : 'pts'}
+                      {s.points} pts
                     </span>
                   </div>
                 </div>
@@ -250,7 +242,15 @@ export default function PlayerHistoryPage() {
         )}
       </div>
 
-      {/* Confirm Remove/Reject Match Modal */}
+      {showAvatar && user && (
+        <AvatarLightbox
+          src={user.avatarUrl}
+          name={user.name}
+          username={user.username}
+          onClose={() => setShowAvatar(false)}
+        />
+      )}
+
       {removeTarget && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 p-0 sm:p-4">
           <div className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 space-y-4 animate-mc-pop">

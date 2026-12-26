@@ -16,37 +16,29 @@ import {
   Moon,
   Settings,
   Sun,
+  Trash2,
   User,
 } from 'lucide-react';
+import AvatarLightbox from '@/components/AvatarLightbox';
 import PlayerShell from '@/components/PlayerShell';
 import { useApp } from '@/context/AppContext';
-
-interface PlayerProfileData {
-  id: string;
-  name: string;
-  email: string;
-  username: string;
-  avatarUrl: string | null;
-  gender: string;
-  dateOfBirth: string;
-  phone: string;
-  bio: string;
-  isPublic: boolean;
-}
+import { usePlayerData } from '@/context/PlayerDataContext';
 
 export default function PlayerProfilePage() {
   const router = useRouter();
   const { settings, updateSettings, logout, haptic } = useApp();
+  const { user: profile, loading, setUserLocal } = usePlayerData();
   const isId = settings.language === 'id';
 
-  const [profile, setProfile] = useState<PlayerProfileData | null>(null);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [deletingAvatar, setDeletingAvatar] = useState(false);
+  const [avatarNotice, setAvatarNotice] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [openDetails, setOpenDetails] = useState(false);
   const [openPrefs, setOpenPrefs] = useState(false);
+  const [showAvatarLightbox, setShowAvatarLightbox] = useState(false);
   const [error, setError] = useState('');
 
   // Form states
@@ -57,33 +49,26 @@ export default function PlayerProfilePage() {
   const [bio, setBio] = useState('');
 
   useEffect(() => {
-    fetch('/api/player/me', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d?.user) {
-          setProfile(d.user);
-          setName(d.user.name || '');
-          setGender(d.user.gender || '');
-          setDateOfBirth(d.user.dateOfBirth || '');
-          setPhone(d.user.phone || '');
-          setBio(d.user.bio || '');
-        }
-      })
-      .finally(() => setLoading(false));
-  }, []);
+    if (!profile) return;
+    setName(profile.name || '');
+    setGender(profile.gender || '');
+    setDateOfBirth(profile.dateOfBirth || '');
+    setPhone(profile.phone || '');
+    setBio(profile.bio || '');
+  }, [profile]);
 
   const handleToggleVisibility = async () => {
     if (!profile) return;
     haptic();
     const nextPublic = !profile.isPublic;
-    setProfile({ ...profile, isPublic: nextPublic });
+    setUserLocal({ ...profile, isPublic: nextPublic });
     const res = await fetch('/api/player/me', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ isPublic: nextPublic }),
     });
     if (!res.ok) {
-      setProfile({ ...profile, isPublic: !nextPublic });
+      setUserLocal({ ...profile, isPublic: !nextPublic });
     }
   };
 
@@ -104,9 +89,11 @@ export default function PlayerProfilePage() {
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    e.target.value = '';
+    if (!file || !profile) return;
     setUploadingAvatar(true);
     setError('');
+    setAvatarNotice('');
     try {
       const formData = new FormData();
       formData.append('file', file);
@@ -116,12 +103,38 @@ export default function PlayerProfilePage() {
       });
       const data = await res.json().catch(() => null);
       if (res.ok && data?.avatarUrl) {
-        setProfile((prev) => (prev ? { ...prev, avatarUrl: data.avatarUrl } : prev));
+        setUserLocal({ ...profile, avatarUrl: data.avatarUrl });
+        setAvatarNotice(
+          isId ? 'Foto profil berhasil diperbarui!' : 'Profile picture updated!'
+        );
+        window.setTimeout(() => setAvatarNotice(''), 2500);
       } else {
         setError(data?.error || (isId ? 'Gagal upload foto.' : 'Avatar upload failed.'));
       }
     } finally {
       setUploadingAvatar(false);
+    }
+  };
+
+  const handleDeleteAvatar = async () => {
+    if (!profile?.avatarUrl) return;
+    haptic();
+    setDeletingAvatar(true);
+    setError('');
+    setAvatarNotice('');
+    try {
+      const res = await fetch('/api/player/avatar', { method: 'DELETE' });
+      if (res.ok) {
+        setUserLocal({ ...profile, avatarUrl: null });
+        setAvatarNotice(
+          isId ? 'Foto profil berhasil dihapus.' : 'Profile picture removed.'
+        );
+        window.setTimeout(() => setAvatarNotice(''), 2500);
+      } else {
+        setError(isId ? 'Gagal menghapus foto profil.' : 'Failed to remove avatar.');
+      }
+    } finally {
+      setDeletingAvatar(false);
     }
   };
 
@@ -137,7 +150,7 @@ export default function PlayerProfilePage() {
       });
       const data = await res.json().catch(() => null);
       if (res.ok && data?.user) {
-        setProfile(data.user);
+        setUserLocal(data.user);
         setSavedNotice(true);
         window.setTimeout(() => setSavedNotice(false), 1800);
       } else {
@@ -150,25 +163,32 @@ export default function PlayerProfilePage() {
 
   return (
     <PlayerShell title={isId ? 'Profil Player' : 'Player Profile'}>
-      {loading || !profile ? (
+      {loading && !profile ? (
         <div className="h-36 rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] animate-pulse" />
-      ) : (
+      ) : profile ? (
         <div className="space-y-3.5">
           {/* Player Card */}
           <div className="rounded-3xl bg-gradient-to-br from-[#6B1D26] via-[#4E1219] to-[#2A1215] p-5 text-[#F7F2E7] shadow-lg border border-[var(--gold)]/50">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                {profile.avatarUrl ? (
-                  <img
-                    src={profile.avatarUrl}
-                    alt={profile.name}
-                    className="h-14 w-14 shrink-0 rounded-full object-cover ring-2 ring-[#D8B87E]"
-                  />
-                ) : (
-                  <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#D8B87E]/25 font-display text-xl font-extrabold text-[#F3E8D2] ring-2 ring-[#D8B87E]">
-                    {profile.name.slice(0, 1).toUpperCase()}
-                  </span>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setShowAvatarLightbox(true)}
+                  aria-label="Preview profile picture"
+                  className="shrink-0 rounded-full hover:opacity-90 transition focus:outline-none"
+                >
+                  {profile.avatarUrl ? (
+                    <img
+                      src={profile.avatarUrl}
+                      alt={profile.name}
+                      className="h-14 w-14 rounded-full object-cover ring-2 ring-[#D8B87E]"
+                    />
+                  ) : (
+                    <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#D8B87E]/25 font-display text-xl font-extrabold text-[#F3E8D2] ring-2 ring-[#D8B87E]">
+                      {profile.name.slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                </button>
                 <div className="min-w-0">
                   <h1 className="font-display text-lg font-extrabold truncate">{profile.name}</h1>
                   <p className="text-xs text-[#D8B87E] truncate">@{profile.username}</p>
@@ -201,8 +221,8 @@ export default function PlayerProfilePage() {
                       ? 'Statistik & riwayat terlihat via link (email/HP tetap tersembunyi).'
                       : 'Stats & history visible via link (email/phone always hidden).'
                     : isId
-                    ? 'Hanya kamu yang bisa melihat profilmu.'
-                    : 'Only you can view your profile.'}
+                    ? 'Hanya foto, nama, bio & total sesi yang tampil.'
+                    : 'Only avatar, name, bio & total sessions are visible.'}
                 </p>
               </div>
               <button
@@ -270,28 +290,83 @@ export default function PlayerProfilePage() {
             </button>
 
             {openDetails && (
-              <div className="border-t border-[var(--border-warm)] p-4 space-y-3">
+              <div className="border-t border-[var(--border-warm)] p-4 space-y-3.5">
                 {error && (
                   <p className="rounded-xl bg-[var(--danger-soft)] px-3 py-2 text-[11px] font-bold text-[var(--danger)]">
                     {error}
                   </p>
                 )}
+                {avatarNotice && (
+                  <p className="rounded-xl bg-[var(--success-soft)] px-3 py-2 text-[11px] font-bold text-[var(--success)]">
+                    {avatarNotice}
+                  </p>
+                )}
 
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] px-3 py-2 text-xs font-bold text-[var(--primary)]">
-                  {uploadingAvatar ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Camera className="h-4 w-4" />
-                  )}
-                  {isId ? 'Upload Foto Profil (max 2 MB)' : 'Upload Avatar (max 2 MB)'}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={uploadingAvatar}
-                    onChange={handleAvatarUpload}
-                    className="hidden"
-                  />
-                </label>
+                {/* Avatar Preview + Upload / Delete */}
+                <div className="flex items-center gap-3.5 rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] p-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowAvatarLightbox(true)}
+                    aria-label="Preview avatar"
+                    className="relative shrink-0 rounded-full hover:opacity-90 transition focus:outline-none"
+                  >
+                    {profile.avatarUrl ? (
+                      <img
+                        src={profile.avatarUrl}
+                        alt={profile.name}
+                        className="h-16 w-16 rounded-full object-cover ring-2 ring-[var(--gold)]"
+                      />
+                    ) : (
+                      <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--primary-soft)] font-display text-xl font-extrabold text-[var(--primary)] ring-2 ring-[var(--gold)]">
+                        {profile.name.slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    {(uploadingAvatar || deletingAvatar) && (
+                      <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 text-white">
+                        <Loader2 className="h-5 w-5 animate-spin" />
+                      </span>
+                    )}
+                  </button>
+
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <p className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                      {isId
+                        ? 'Foto profil (JPEG/PNG/WebP, maks. 2 MB)'
+                        : 'Profile photo (JPEG/PNG/WebP, max 2 MB)'}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--primary)] px-3 py-1.5 text-[11px] font-bold text-[#F7F2E7] hover:bg-[var(--primary-hover)] transition">
+                        <Camera className="h-3.5 w-3.5 text-[var(--gold)]" />
+                        {profile.avatarUrl
+                          ? isId
+                            ? 'Ganti Foto'
+                            : 'Change'
+                          : isId
+                          ? 'Upload Foto'
+                          : 'Upload'}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          disabled={uploadingAvatar || deletingAvatar}
+                          onChange={handleAvatarUpload}
+                          className="hidden"
+                        />
+                      </label>
+
+                      {profile.avatarUrl && (
+                        <button
+                          type="button"
+                          disabled={deletingAvatar || uploadingAvatar}
+                          onClick={handleDeleteAvatar}
+                          className="inline-flex items-center gap-1 rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--danger)] disabled:opacity-60"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          {isId ? 'Hapus' : 'Remove'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
 
                 <div>
                   <label className="text-[11px] font-bold uppercase text-[var(--text-muted)]">
@@ -384,7 +459,7 @@ export default function PlayerProfilePage() {
             )}
           </section>
 
-          {/* Accordion 2: Account & Preferences (collapsed by default) */}
+          {/* Accordion 2: Preferences (collapsed by default) */}
           <section className="overflow-hidden rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] shadow-xs">
             <button
               type="button"
@@ -393,7 +468,7 @@ export default function PlayerProfilePage() {
             >
               <span className="flex items-center gap-2 font-display text-sm font-bold">
                 <Settings className="h-4 w-4 text-[var(--primary)]" />
-                {isId ? 'Preferensi & Akun' : 'Preferences & Account'}
+                {isId ? 'Preferensi Aplikasi' : 'App Preferences'}
               </span>
               <ChevronDown
                 className={`h-4 w-4 text-[var(--text-muted)] transition-transform ${
@@ -403,7 +478,7 @@ export default function PlayerProfilePage() {
             </button>
 
             {openPrefs && (
-              <div className="border-t border-[var(--border-warm)] p-4 space-y-2.5">
+              <div className="border-t border-[var(--border-warm)] p-4">
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -435,23 +510,33 @@ export default function PlayerProfilePage() {
                     )}
                   </button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptic();
-                    logout();
-                    router.replace('/');
-                  }}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] py-2.5 text-xs font-extrabold text-[var(--danger)]"
-                >
-                  <LogOut className="h-4 w-4" />
-                  {isId ? 'Keluar Akun' : 'Logout'}
-                </button>
               </div>
             )}
           </section>
+
+          {/* Always-Visible Logout Button */}
+          <button
+            type="button"
+            onClick={() => {
+              haptic();
+              logout();
+              router.replace('/');
+            }}
+            className="flex w-full items-center justify-center gap-2 rounded-3xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] py-3.5 text-xs font-extrabold text-[var(--danger)] shadow-xs hover:brightness-95 transition"
+          >
+            <LogOut className="h-4 w-4" />
+            {isId ? 'Keluar Akun' : 'Logout'}
+          </button>
         </div>
+      ) : null}
+
+      {showAvatarLightbox && profile && (
+        <AvatarLightbox
+          src={profile.avatarUrl}
+          name={profile.name}
+          username={profile.username}
+          onClose={() => setShowAvatarLightbox(false)}
+        />
       )}
     </PlayerShell>
   );

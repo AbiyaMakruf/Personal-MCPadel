@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Activity,
   ChevronDown,
@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import PlayerShell from '@/components/PlayerShell';
 import { useApp } from '@/context/AppContext';
-import type { PersonalPlayerSummary } from '@/lib/playerProfileStats';
+import { usePlayerData } from '@/context/PlayerDataContext';
 
 function Accordion({
   title,
@@ -51,18 +51,8 @@ function Accordion({
 
 export default function PlayerStatsPage() {
   const { settings } = useApp();
+  const { summary, loading } = usePlayerData();
   const isId = settings.language === 'id';
-  const [summary, setSummary] = useState<PersonalPlayerSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetch('/api/player/me', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d?.summary) setSummary(d.summary);
-      })
-      .finally(() => setLoading(false));
-  }, []);
 
   const totals = summary?.totals;
 
@@ -101,7 +91,7 @@ export default function PlayerStatsPage() {
           </div>
         </div>
 
-        {loading ? (
+        {loading && !summary ? (
           <div className="h-28 rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] animate-pulse" />
         ) : (
           <>

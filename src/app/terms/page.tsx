@@ -43,12 +43,12 @@ export default function TermsPage() {
 
           <section className="space-y-1">
             <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
-              {isId ? '2. Privasi & Visibilitas Profil' : '2. Privacy & Profile Visibility'}
+              {isId ? '2. Privasi & Akses Data Admin' : '2. Privacy & Administrator Access'}
             </h2>
             <p>
               {isId
-                ? 'Anda dapat memilih apakah profil Anda bersifat Publik atau Privat. Data sensitif seperti email, nomor handphone, dan tanggal lahir tidak pernah ditampilkan di halaman profil publik.'
-                : 'You can choose whether your profile is Public or Private. Sensitive details including email, phone number, and date of birth are never displayed on public profiles.'}
+                ? 'Anda dapat memilih apakah profil Anda bersifat Publik atau Privat. Pada mode Privat, foto profil, nama, @username, bio, dan jumlah total sesi tetap dapat dilihat, sementara statistik detail & riwayat pertandingan disembunyikan. Data tambahan seperti email, nomor handphone, gender, dan tanggal lahir tidak pernah ditampilkan ke publik, namun dapat diakses secara terbatas oleh Administrator MC Padel untuk keperluan statistik demografi komunitas dan operasional.'
+                : 'You can choose Public or Private profile visibility. On Private profiles, only your avatar, name, @username, bio, and total session count remain visible, while detailed statistics and match history are hidden. Personal details such as email, phone number, gender, and date of birth are never shown publicly, but may be accessed by MC Padel Administrators solely for community demographic statistics and operations.'}
             </p>
           </section>
 

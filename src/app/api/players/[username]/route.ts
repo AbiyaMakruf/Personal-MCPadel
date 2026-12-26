@@ -22,19 +22,26 @@ export async function GET(
     if (!user) {
       return NextResponse.json({ error: 'Player not found' }, { status: 404 });
     }
+
+    const tournaments = await dbListTournamentsLinkedToPlayer(user.id, user.username);
+    const summary = computePersonalPlayerSummary(tournaments, user.id, user.username);
+
+    // Instagram-style Private profile: show avatar, name, @username, bio & total sessions ONLY
     if (!user.is_public) {
       return NextResponse.json(
         {
           isPublic: false,
-          username: user.username,
-          name: user.name,
+          profile: {
+            name: user.name,
+            username: user.username,
+            avatarUrl: user.avatar_url,
+            bio: user.bio || null,
+          },
+          sessionsCount: summary.totals.sessions,
         },
         { headers: { 'Cache-Control': 'no-store, max-age=0' } }
       );
     }
-
-    const tournaments = await dbListTournamentsLinkedToPlayer(user.id, user.username);
-    const summary = computePersonalPlayerSummary(tournaments, user.id, user.username);
 
     // Strictly exclude email, phone, and date_of_birth from public response
     return NextResponse.json(

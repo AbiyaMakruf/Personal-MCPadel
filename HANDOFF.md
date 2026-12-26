@@ -1,11 +1,18 @@
 # Project Handoff — MC Padel
 
-- **Last Updated:** 2026-12-26 21:30 +07:00
+- **Last Updated:** 2026-12-26 23:18 +07:00
 - **Last Device:** Windows
-- **Active Branch / Commit:** `main` (Phase 3 complete: Notifications, Admin Dashboard, Mailtrap Email)
+- **Active Branch / Commit:** `main` (Admin scalability/mobile drawer + Player cache + dedicated Notifications + Avatar UX + IG-style Private Profile)
 - **Live Production URL:** `https://mcpadel.my.id`
 
 ## Completed
+- **Admin Scalability, Instant Player Cache & UX Polish (`src/app/admin/page.tsx`, `src/context/PlayerDataContext.tsx`, `src/app/player/layout.tsx`, `src/components/AvatarLightbox.tsx`, `src/app/player/notifications/page.tsx`, `src/app/announcements/page.tsx`, `src/app/api/player/avatar/route.ts`, `src/app/api/players/[username]/route.ts`, `src/app/terms/page.tsx`):**
+  - Rebuilt `/admin` with mobile **hamburger left slide-over sidebar drawer**, dynamic host dropdown (replaces hardcoded quick cards), removed *Full Statistics* link and embedded full **Analytics** sub-tabs (*Website & Demographics*, *Players*, *Courts*, *Storage*), exposed player `phone`, `gender`, `date_of_birth` (+ auto age), `email` (Desktop table + Mobile cards), clickable avatar lightbox, and **Export Excel (`.xlsx`)**.
+  - Added `PlayerDataContext` with `sessionStorage` stale-while-revalidate caching wrapped in `src/app/player/layout.tsx` for instant 0ms switching across History, Stats, Profile, and Notifications.
+  - Replaced buggy `NotificationBell` popup with dedicated pages: `/player/notifications` (**Mark All Read**) and `/announcements` (Host/Admin broadcast).
+  - Updated `/terms` & `/register` ToS modal disclosing admin-only access to gender, DOB, and phone for demographics & operations.
+  - Added clickable `AvatarLightbox` across Player pages, `/p/[username]`, and `/admin`; added live avatar preview + **Remove Photo** (`DELETE /api/player/avatar`) inside Profile Settings; moved **Logout** outside the Preferences accordion so it's always visible.
+  - Updated `/p/[username]` Private mode to Instagram-style (shows clickable avatar, name, `@username`, bio, and **Total Sessions** while hiding Win Rate, detailed stats, and match history).
 - **Community Player Platform — Phase 3 (`src/lib/mail.ts`, `src/components/NotificationBell.tsx`, `src/app/admin/page.tsx`, `src/app/api/notifications/*`, `src/app/api/announcements/route.ts`, `src/app/api/admin/overview/route.ts`, `src/app/api/auth/forgot-password/route.ts`, `src/app/api/auth/reset-password/route.ts`, `src/app/api/cron/player-digest/route.ts`, `src/app/forgot-password/page.tsx`, `src/app/reset-password/page.tsx`, `vercel.json`):**
   - Added Neon Postgres `notifications` and `password_reset_tokens` tables idempotently in `ensureSchema()`.
   - Added in-app **Notifications & Announcements**: header `NotificationBell` (Player: 🔔 unread badge + **Mark All Read**; Host/Admin: compact announcement composer to *All Registered Players* or *Specific Tournament*; disabled on `demo1`–`demo3`). `LinkPlayersModal` automatically fires `'match_linked'` notifications when new links are saved.

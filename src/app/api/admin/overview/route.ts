@@ -13,6 +13,7 @@ export async function GET(req: NextRequest) {
   if (!isDbConfigured()) {
     return NextResponse.json({
       players: [],
+      owners: Array.from(ALL_OWNER_ACCOUNTS),
       totalPlayers: 0,
       totalTournaments: 0,
       ownerCounts: {},
@@ -23,15 +24,19 @@ export async function GET(req: NextRequest) {
       dbListAllPlayers(),
       dbListTournaments(),
     ]);
+    const ownerSet = new Set<string>(ALL_OWNER_ACCOUNTS);
     const ownerCounts: Record<string, number> = {};
     for (const acc of ALL_OWNER_ACCOUNTS) ownerCounts[acc] = 0;
     for (const t of tournaments) {
       const o = getTournamentOwner(t);
+      ownerSet.add(o);
       ownerCounts[o] = (ownerCounts[o] || 0) + 1;
     }
+    const owners = Array.from(ownerSet).sort((a, b) => (ownerCounts[b] || 0) - (ownerCounts[a] || 0));
     return NextResponse.json(
       {
         players,
+        owners,
         totalPlayers: players.length,
         totalTournaments: tournaments.length,
         ownerCounts,
