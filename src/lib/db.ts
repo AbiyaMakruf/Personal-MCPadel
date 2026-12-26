@@ -258,6 +258,119 @@ export async function dbListRegisteredPlayers(query = '', limit = 8): Promise<
   return rows as Array<{ id: string; username: string; name: string; avatar_url: string | null }>;
 }
 
+export async function dbUpdateUserProfile(
+  userId: string,
+  patch: {
+    name?: string;
+    avatarUrl?: string | null;
+    gender?: string | null;
+    dateOfBirth?: string | null;
+    phone?: string | null;
+    bio?: string | null;
+    isPublic?: boolean;
+  }
+): Promise<DbUser | null> {
+  await ensureSchema();
+  const sql = getSql();
+  const existing = await dbFindUserById(userId);
+  if (!existing) return null;
+
+  const nextName = patch.name !== undefined ? patch.name.trim() : existing.name;
+  const nextAvatar = patch.avatarUrl !== undefined ? patch.avatarUrl : existing.avatar_url;
+  const nextGender = patch.gender !== undefined ? patch.gender : existing.gender;
+  const nextDob = patch.dateOfBirth !== undefined ? patch.dateOfBirth : existing.date_of_birth;
+  const nextPhone = patch.phone !== undefined ? patch.phone : existing.phone;
+  const nextBio = patch.bio !== undefined ? patch.bio : existing.bio;
+  const nextPublic = patch.isPublic !== undefined ? patch.isPublic : existing.is_public;
+
+  const rows = await sql`
+    UPDATE users
+    SET
+      name = ${nextName},
+      avatar_url = ${nextAvatar},
+      gender = ${nextGender},
+      date_of_birth = ${nextDob},
+      phone = ${nextPhone},
+      bio = ${nextBio},
+      is_public = ${nextPublic},
+      updated_at = NOW()
+    WHERE id = ${userId}
+    RETURNING *
+  `;
+  return rows.length > 0 ? (rows[0] as DbUser) : null;
+}
+
+export interface HostPlayerLinkEntry {
+  linkedUsername: string;
+  linkedUserId: string;
+}
+
+export async function dbListHostPlayerLinks(
+  ownerId: string
+): Promise<Record<string, HostPlayerLinkEntry>> {
+  await ensureSchema();
+  const sql = getSql();
+  const key = ownerId.trim().toLowerCase();
+  const rows = await sql`
+    SELECT normalized_name, linked_username, linked_user_id
+    FROM host_player_links
+    WHERE owner_id = ${key}
+  `;
+  const map: Record<string, HostPlayerLinkEntry> = {};
+  for (const r of rows) {
+    const nameKey = String(r.normalized_name || '').trim().toLowerCase();
+    const u = String(r.linked_username || '').trim().toLowerCase();
+    const id = String(r.linked_user_id || '').trim();
+    if (nameKey && u && id) {
+      map[nameKey] = { linkedUsername: u, linkedUserId: id };
+    }
+  }
+  return map;
+}
+
+export async function dbUpsertHostPlayerLinks(
+  ownerId: string,
+  links: Array<{ normalizedName: string; linkedUsername: string; linkedUserId: string }>
+): Promise<void> {
+  if (links.length === 0) return;
+  await ensureSchema();
+  const sql = getSql();
+  const key = ownerId.trim().toLowerCase();
+  for (const item of links) {
+    const nameKey = item.normalizedName.trim().toLowerCase();
+    const u = item.linkedUsername.trim().toLowerCase();
+    const id = item.linkedUserId.trim();
+    if (!nameKey || !u || !id) continue;
+    await sql`
+      INSERT INTO host_player_links (owner_id, normalized_name, linked_username, linked_user_id, updated_at)
+      VALUES (${key}, ${nameKey}, ${u}, ${id}, NOW())
+      ON CONFLICT (owner_id, normalized_name) DO UPDATE SET
+        linked_username = EXCLUDED.linked_username,
+        linked_user_id = EXCLUDED.linked_user_id,
+        updated_at = NOW()
+    `;
+  }
+}
+
+export async function dbListTournamentsLinkedToPlayer(
+  userId: string,
+  username: string
+): Promise<Tournament[]> {
+  await ensureSchema();
+  const sql = getSql();
+  const uLower = username.trim().toLowerCase();
+  const rows = await sql`
+    SELECT data FROM tournaments
+    WHERE EXISTS (
+      SELECT 1 FROM jsonb_array_elements(COALESCE(data->'participants', '[]'::jsonb)) p
+      WHERE (p->>'linkedUserId' = ${userId})
+         OR (LOWER(COALESCE(p->>'linkedUsername', '')) = ${uLower})
+    )
+    ORDER BY COALESCE(data->>'date', updated_at::text) DESC
+  `;
+  return rows.map((r) => r.data as Tournament);
+}
+
 export function getSqlClient() {
   return getSql();
 }

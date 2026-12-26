@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getTournamentOwner } from '@/lib/accounts';
 import {
   dbListDeletedIds,
+  dbListHostPlayerLinks,
   dbListTournamentsByOwner,
   dbUpsertTournament,
   isDbConfigured,
@@ -64,13 +65,37 @@ export async function POST(req: NextRequest) {
     account && !account.canViewAllAccounts
       ? account.username
       : getTournamentOwner(body.tournament);
-  const tournament: Tournament = { ...body.tournament, ownerId };
+  let tournament: Tournament = { ...body.tournament, ownerId };
 
   if (!isDbConfigured()) {
     setWarmCacheTournament(tournament);
     return NextResponse.json({ configured: false, saved: true, fallback: 'memory' });
   }
   try {
+    // Auto-link participants matching remembered Reclub names for non-demo hosts
+    if (account?.role !== 'demo') {
+      try {
+        const savedLinks = await dbListHostPlayerLinks(ownerId);
+        if (Object.keys(savedLinks).length > 0) {
+          tournament = {
+            ...tournament,
+            participants: tournament.participants.map((p) => {
+              if (p.linkedUsername || p.linkedUserId) return p;
+              const match = savedLinks[p.name.trim().toLowerCase()];
+              if (!match) return p;
+              return {
+                ...p,
+                linkedUsername: match.linkedUsername,
+                linkedUserId: match.linkedUserId,
+              };
+            }),
+          };
+        }
+      } catch {
+        // non-fatal; proceed saving tournament even if link lookup fails
+      }
+    }
+
     const result = await dbUpsertTournament(tournament);
     if (result.status === 'deleted') {
       return NextResponse.json({ configured: true, saved: false, deleted: true });

@@ -27,6 +27,7 @@ import {
   Info,
   Layers,
   LayoutList,
+  Link2,
   ListChecks,
   Loader2,
   Lock,
@@ -48,6 +49,7 @@ import AppShell from '@/components/AppShell';
 import SelectField from '@/components/SelectField';
 import ScoreboardModal from '@/components/ScoreboardModal';
 import ShareModal from '@/components/ShareModal';
+import LinkPlayersModal from '@/components/LinkPlayersModal';
 import SpinWheelModal from '@/components/SpinWheelModal';
 import SimulationModal from '@/components/SimulationModal';
 import ManageParticipantsModal from '@/components/ManageParticipantsModal';
@@ -90,6 +92,8 @@ function TournamentDetailContent() {
     duplicateTournament,
     settings,
     haptic,
+    currentAccount,
+    isDemo,
     canUploadDocs,
   } = useApp();
 
@@ -193,6 +197,7 @@ function TournamentDetailContent() {
 
   // Modals & Menus
   const [menuOpen, setMenuOpen] = useState(false);
+  const [showLinkPlayers, setShowLinkPlayers] = useState(false);
   const [activeMatch, setActiveMatch] = useState<{ match: Match; roundNumber: number } | null>(
     null
   );
@@ -1053,6 +1058,15 @@ function TournamentDetailContent() {
         setShowEditDetails(true);
       },
     },
+    ...(!isDemo
+      ? [
+          {
+            label: isId ? 'Link Players (@)' : 'Link Players (@)',
+            icon: Link2,
+            action: () => setShowLinkPlayers(true),
+          },
+        ]
+      : []),
     ...(!isFinished
       ? [
           {
@@ -3348,6 +3362,26 @@ function TournamentDetailContent() {
           </div>
         </div>
       )}
+      {/* Link Players Modal (Active & Past Tournaments) */}
+      {showLinkPlayers && !isDemo && (
+        <LinkPlayersModal
+          tournament={tournament}
+          ownerId={
+            currentAccount?.role === 'admin'
+              ? tournament.ownerId || 'zhorif'
+              : currentAccount?.username || 'zhorif'
+          }
+          isId={isId}
+          onSaveLinks={(updatedParticipants) => {
+            updateTournament(tournament.id, (prev) => ({
+              ...prev,
+              participants: updatedParticipants,
+            }));
+          }}
+          onClose={() => setShowLinkPlayers(false)}
+        />
+      )}
+
       {/* Player Analysis Bottom Sheet */}
       {selectedAnalysisEntry && (
         <PlayerAnalysisModal

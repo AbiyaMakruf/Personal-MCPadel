@@ -1,97 +1,297 @@
 'use client';
 
-import React, { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { LogOut, Sparkles, Trophy, User } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import {
+  Calendar,
+  ExternalLink,
+  Loader2,
+  MapPin,
+  Trash2,
+  Trophy,
+  X,
+} from 'lucide-react';
+import PlayerShell from '@/components/PlayerShell';
 import { useApp } from '@/context/AppContext';
+import type { PersonalPlayerSummary, PlayerSessionEntry } from '@/lib/playerProfileStats';
 
-export default function PlayerHomePage() {
-  const router = useRouter();
-  const { currentAccount, isAuthenticated, isPlayer, hydrated, logout, settings, haptic } = useApp();
+interface PlayerMeResponse {
+  user: {
+    id: string;
+    name: string;
+    username: string;
+    avatarUrl: string | null;
+    isPublic: boolean;
+  };
+  summary: PersonalPlayerSummary;
+}
+
+export default function PlayerHistoryPage() {
+  const { settings, haptic } = useApp();
   const isId = settings.language === 'id';
 
-  useEffect(() => {
-    if (!hydrated) return;
-    if (!isAuthenticated) {
-      router.replace('/login');
-    } else if (!isPlayer) {
-      router.replace('/');
-    }
-  }, [hydrated, isAuthenticated, isPlayer, router]);
+  const [data, setData] = useState<PlayerMeResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [removeTarget, setRemoveTarget] = useState<PlayerSessionEntry | null>(null);
+  const [removing, setRemoving] = useState(false);
 
-  if (!hydrated || !currentAccount || !isPlayer) {
-    return (
-      <div className="min-h-dvh flex items-center justify-center bg-[var(--bg-page)] mc-net-pattern">
-        <div className="h-12 w-12 rounded-full border-4 border-[var(--gold)] border-t-[var(--primary)] animate-spin" />
-      </div>
-    );
-  }
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/player/me', { cache: 'no-store' });
+      if (res.ok) {
+        setData(await res.json());
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleConfirmRemove = async () => {
+    if (!removeTarget) return;
+    haptic();
+    setRemoving(true);
+    try {
+      const res = await fetch('/api/player/unlink-match', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tournamentId: removeTarget.tournamentId,
+          participantId: removeTarget.participantId,
+        }),
+      });
+      if (res.ok) {
+        setRemoveTarget(null);
+        await loadData();
+      }
+    } finally {
+      setRemoving(false);
+    }
+  };
+
+  const totals = data?.summary.totals;
+  const sessions = data?.summary.sessions || [];
 
   return (
-    <div className="min-h-dvh w-full bg-[var(--bg-page)] text-[var(--text-primary)] mc-net-pattern px-4 py-8">
-      <div className="mx-auto max-w-md space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <img
-              src="/logo.jpeg"
-              alt="MC Padel"
-              className="h-9 w-9 rounded-full object-cover ring-2 ring-[var(--gold)]"
-            />
-            <span className="font-display text-lg font-extrabold text-[var(--primary)]">
-              MC Padel
-            </span>
+    <PlayerShell title={isId ? 'Riwayat Match' : 'Match History'}>
+      <div className="space-y-4">
+        {/* Compact Summary Strip */}
+        <div className="rounded-3xl bg-gradient-to-br from-[#6B1D26] via-[#4E1219] to-[#2A1215] p-4 text-[#F7F2E7] shadow-md border border-[var(--gold)]/45">
+          {data?.user && (
+            <div className="mb-3 flex items-center gap-2.5">
+              {data.user.avatarUrl ? (
+                <img
+                  src={data.user.avatarUrl}
+                  alt={data.user.name}
+                  className="h-10 w-10 rounded-full object-cover ring-2 ring-[#D8B87E]"
+                />
+              ) : (
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#D8B87E]/25 font-display text-sm font-extrabold text-[#F3E8D2] ring-2 ring-[#D8B87E]">
+                  {data.user.name.slice(0, 1).toUpperCase()}
+                </span>
+              )}
+              <div className="min-w-0">
+                <p className="font-display text-base font-extrabold truncate">{data.user.name}</p>
+                <p className="text-[11px] text-[#D8B87E] truncate">@{data.user.username}</p>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-3 gap-2 rounded-2xl bg-black/25 p-2.5 text-center">
+            <div>
+              <p className="font-display text-xl font-extrabold text-[#D8B87E]">
+                {totals?.sessions ?? 0}
+              </p>
+              <p className="text-[10px] opacity-80">{isId ? 'Sesi' : 'Sessions'}</p>
+            </div>
+            <div>
+              <p className="font-display text-xl font-extrabold text-[#D8B87E]">
+                {totals?.matches ?? 0}
+              </p>
+              <p className="text-[10px] opacity-80">{isId ? 'Match' : 'Matches'}</p>
+            </div>
+            <div>
+              <p className="font-display text-xl font-extrabold text-[#D8B87E]">
+                {totals?.winRate ?? 0}%
+              </p>
+              <p className="text-[10px] opacity-80">Win Rate</p>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              haptic();
-              logout();
-              router.replace('/');
-            }}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-warm)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-bold text-[var(--danger)]"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            {isId ? 'Keluar' : 'Logout'}
-          </button>
         </div>
 
-        <div className="rounded-3xl bg-gradient-to-br from-[#6B1D26] via-[#4E1219] to-[#2A1215] p-5 text-[#F7F2E7] shadow-lg border border-[var(--gold)]/50 space-y-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#D8B87E]/25 ring-2 ring-[#D8B87E]">
-              <User className="h-7 w-7 text-[#F3E8D2]" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="font-display text-xl font-extrabold truncate">
-                {currentAccount.displayName}
-              </h1>
-              <p className="text-xs text-[#D8B87E] truncate">@{currentAccount.username}</p>
-            </div>
+        {/* Linked Sessions List */}
+        {loading ? (
+          <div className="space-y-2.5">
+            {[1, 2].map((i) => (
+              <div
+                key={i}
+                className="h-24 rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] animate-pulse"
+              />
+            ))}
           </div>
-          <p className="text-xs leading-relaxed text-[#E5D5C0]">
-            {isId
-              ? 'Akun player kamu sudah aktif! Sebutkan username kamu ke host MC Padel agar riwayat pertandingan dan statistik otomatis masuk ke sini.'
-              : 'Your player account is active! Share your username with MC Padel hosts so your matches and stats appear here.'}
-          </p>
-        </div>
+        ) : sessions.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] p-7 text-center space-y-2">
+            <Trophy className="mx-auto h-8 w-8 text-[var(--gold)]" />
+            <h2 className="font-display text-base font-extrabold text-[var(--text-primary)]">
+              {isId ? 'Belum Ada Match Terhubung' : 'No Linked Matches Yet'}
+            </h2>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)] max-w-xs mx-auto">
+              {isId
+                ? 'Sebutkan username kamu (@' +
+                  (data?.user.username || 'username') +
+                  ') ke host MC Padel agar riwayat pertandingan otomatis masuk ke sini.'
+                : 'Share your username (@' +
+                  (data?.user.username || 'username') +
+                  ') with MC Padel hosts so your matches appear here automatically.'}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {sessions.map((s) => (
+              <div
+                key={`${s.tournamentId}-${s.participantId}`}
+                className="rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-4 shadow-xs space-y-2.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-full bg-[var(--primary-soft)] px-2.5 py-0.5 text-[10px] font-bold text-[var(--primary)]">
+                        {s.formatName}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          s.status === 'active'
+                            ? 'bg-[var(--success-soft)] text-[var(--success)]'
+                            : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        {s.status === 'active'
+                          ? isId
+                            ? 'Aktif'
+                            : 'Active'
+                          : isId
+                          ? 'Selesai'
+                          : 'Finished'}
+                      </span>
+                    </div>
+                    <h3 className="font-display text-sm font-extrabold text-[var(--text-primary)] truncate">
+                      {s.tournamentName}
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-[var(--text-muted)]">
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="h-3 w-3 text-[var(--gold)]" />
+                        {new Date(s.date).toLocaleDateString(isId ? 'id-ID' : 'en-US', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        })}
+                      </span>
+                      {s.location && (
+                        <span className="inline-flex items-center gap-1 truncate max-w-[160px]">
+                          <MapPin className="h-3 w-3 shrink-0 text-[var(--primary)]" />
+                          <span className="truncate">{s.location}</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
 
-        <div className="rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-6 text-center space-y-2.5 shadow-xs">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--gold-soft)] text-[var(--primary)]">
-            <Trophy className="h-6 w-6" />
+                  <div className="text-right shrink-0">
+                    <span className="block font-display text-lg font-extrabold text-[var(--primary)]">
+                      #{s.rank}
+                      <span className="text-[11px] font-semibold text-[var(--text-muted)]">
+                        /{s.totalParticipants}
+                      </span>
+                    </span>
+                    <span className="block text-[11px] font-bold text-[var(--text-secondary)]">
+                      {s.points} {isId ? 'pts' : 'pts'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-[var(--border-warm)]/60 pt-2.5 text-[11px]">
+                  <span className="font-semibold text-[var(--text-secondary)]">
+                    W-L-T: <b className="text-[var(--text-primary)]">{s.wins}-{s.losses}-{s.ties}</b>
+                    {' · '}
+                    Diff:{' '}
+                    <b className="text-[var(--text-primary)]">
+                      {s.diff >= 0 ? `+${s.diff}` : s.diff}
+                    </b>
+                  </span>
+
+                  <div className="flex items-center gap-1.5">
+                    <Link
+                      href={`/live/${s.tournamentId}`}
+                      onClick={() => haptic()}
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] px-2.5 py-1 text-[11px] font-bold text-[var(--primary)]"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      Live
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        haptic();
+                        setRemoveTarget(s);
+                      }}
+                      aria-label={isId ? 'Hapus tautan match' : 'Remove match link'}
+                      className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-warm)] bg-[var(--bg-surface-soft)] text-[var(--text-muted)] hover:border-[var(--danger)] hover:text-[var(--danger)] transition"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
-          <h2 className="font-display text-base font-extrabold text-[var(--text-primary)]">
-            {isId ? 'Belum Ada Match Terhubung' : 'No Linked Matches Yet'}
-          </h2>
-          <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-            {isId
-              ? 'Fitur Riwayat Match, Statistik Pribadi, Pengaturan Profil & Link Profil Publik siap diaktifkan di Fase 2 berikutnya.'
-              : 'Match History, Personal Stats, Profile Settings & Public Profile Link will activate in Phase 2.'}
-          </p>
-          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--gold-soft)] px-3 py-1 text-[10px] font-extrabold uppercase text-[var(--primary)]">
-            <Sparkles className="h-3 w-3 text-[var(--gold)]" />
-            Fase 1 Ready
-          </span>
-        </div>
+        )}
       </div>
-    </div>
+
+      {/* Confirm Remove/Reject Match Modal */}
+      {removeTarget && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 p-0 sm:p-4">
+          <div className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 space-y-4 animate-mc-pop">
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="font-display text-base font-extrabold text-[var(--primary)]">
+                {isId ? 'Hapus dari Riwayat?' : 'Remove from History?'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setRemoveTarget(null)}
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--bg-elevated)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              {isId
+                ? `Tautan akunmu dari turnamen "${removeTarget.tournamentName}" (${removeTarget.participantName}) akan dilepas. Skor turnamen asli tidak berubah dan host tetap bisa menghubungkan ulang jika tidak sengaja terhapus.`
+                : `Your account link from "${removeTarget.tournamentName}" (${removeTarget.participantName}) will be removed. Tournament scores stay intact and the host can re-link anytime.`}
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setRemoveTarget(null)}
+                className="rounded-2xl border border-[var(--border-warm)] py-2.5 text-xs font-bold text-[var(--text-secondary)]"
+              >
+                {isId ? 'Batal' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={removing}
+                onClick={handleConfirmRemove}
+                className="flex items-center justify-center gap-1.5 rounded-2xl bg-[var(--danger)] py-2.5 text-xs font-extrabold text-white disabled:opacity-60"
+              >
+                {removing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {isId ? 'Ya, Hapus' : 'Remove'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </PlayerShell>
   );
 }

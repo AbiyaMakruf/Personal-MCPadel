@@ -1,11 +1,18 @@
 # Project Handoff — MC Padel
 
-- **Last Updated:** 2026-12-26 21:09 +07:00
+- **Last Updated:** 2026-12-26 21:21 +07:00
 - **Last Device:** Windows
-- **Active Branch / Commit:** `main` (Phase 1: Landing Page + Player DB Auth + Register/Login + ToS)
+- **Active Branch / Commit:** `main` (Phase 2: Link Players, Auto-Link, Player 3-Tab Dashboard, Public Profile)
 - **Live Production URL:** `https://mcpadel.my.id`
 
 ## Completed
+- **Community Player Platform — Phase 2 (`src/components/LinkPlayersModal.tsx`, `src/components/PlayerShell.tsx`, `src/lib/playerProfileStats.ts`, `src/app/api/players/*`, `src/app/api/host/player-links/route.ts`, `src/app/api/player/*`, `src/app/player/*`, `src/app/p/[username]/page.tsx`):**
+  - Added **Link Players (`@`)** inside `/tournament/[id]` header `⋮` menu (works on **both Active AND Finished/Past** tournaments; hidden on `demo1`–`demo3`). Features live `@username` autocomplete, 1-tap **Auto-Match**, manual override for duplicate names, and saved `host_player_links` auto-linking on new tournaments (`POST /api/tournaments`).
+  - Added minimalist 3-tab mobile **Player Dashboard** (`PlayerShell`):
+    - `/player` (**History**): summary strip, linked tournament cards, and **Remove/Reject Match** modal (`POST /api/player/unlink-match`); hosts can re-link anytime.
+    - `/player/stats` (**Stats**): compact KPI overview + collapsed-by-default accordions (5-Session Form Trend, Best Partners, Toughest Rivals, Formats Played, Favorite Venues).
+    - `/player/profile` (**Profile**): **Public/Private toggle**, **Copy Share Link**, and collapsed-by-default accordions for *Profile Settings* (Avatar upload max 2 MB, Name, Gender, DOB, Phone, Bio) and *Preferences & Account*.
+  - Added shareable **Public / Private Profile** (`/p/[username]`) backed by `GET /api/players/[username]` (strictly hides `email`, `phone`, and `date_of_birth`).
 - **Community Player Platform — Phase 1 (`src/lib/password.ts`, `src/lib/db.ts`, `src/lib/accounts.ts`, `src/lib/serverAuth.ts`, `src/app/api/auth/*`, `src/components/LandingPage.tsx`, `src/app/login/page.tsx`, `src/app/register/page.tsx`, `src/app/terms/page.tsx`, `src/app/player/page.tsx`):**
   - Added Neon Postgres `users` and `host_player_links` tables idempotently inside `ensureSchema()`.
   - Implemented `scrypt` salted password hashing + HMAC-SHA256 signed `httpOnly` session cookie (`mcpadel_session`).
@@ -47,8 +54,7 @@
 - None. Working tree is clean and live production is healthy (`HTTP 200`).
 
 ## Next Steps
-- **Community Player Platform — Phase 2:** Host `⋮` → **Link Players** modal (autocomplete `@username`, works on past & active tournaments, auto-link using `host_player_links` for Reclub names while allowing manual override for duplicate names), Player 3-tab Dashboard (`History` with reject/unlink match + host can re-link, `Stats` accordions, `Profile` with avatar/gender/DOB/phone/bio), and public/private shareable `/p/[username]`.
-- **Community Player Platform — Phase 3:** In-app Notifications & Announcements (`Mark All Read`), responsive Desktop + Mobile Admin Dashboard (`/admin`), and Mailtrap Email Sending API integration (Password Reset + weekly/monthly digest cron).
+- **Community Player Platform — Phase 3:** In-app Notifications & Announcements (`Mark All Read` + auto-notify on `LinkPlayersModal` save + Host/Admin broadcast), responsive Desktop + Mobile Admin Dashboard (`/admin`), and Mailtrap Email Sending API integration (Password Reset + weekly/monthly digest cron).
 - Optional `AUTH_SECRET` env var in Vercel for production session signing.
 
 ## Environment Notes
