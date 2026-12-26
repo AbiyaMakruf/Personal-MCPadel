@@ -27,6 +27,12 @@ import { uid } from '@/lib/matchmaker';
 
 const ACCOUNT_HEADER = 'x-mcpadel-account';
 
+interface LoginResult {
+  ok: boolean;
+  error?: string;
+  account?: AccountInfo;
+}
+
 interface AppContextValue {
   tournaments: Tournament[];
   settings: AppSettings;
@@ -37,10 +43,12 @@ interface AppContextValue {
   isAuthenticated: boolean;
   isAdmin: boolean;
   isDemo: boolean;
+  isPlayer: boolean;
   canUploadDocs: boolean;
   canViewStorage: boolean;
   canViewWebsiteStats: boolean;
-  login: (username: string, password: string) => boolean;
+  login: (username: string, password: string) => Promise<LoginResult>;
+  setSessionAccount: (account: AccountInfo) => void;
   logout: () => void;
   addTournament: (t: Tournament) => void;
   updateTournament: (id: string, updater: (prev: Tournament) => Tournament) => void;
@@ -147,20 +155,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const savedUsername = loadAuthAccount();
-    const account = getAccountByUsername(savedUsername);
-    currentAccountRef.current = account;
-    setCurrentAccount(account);
-
-    const localList = account ? loadTournaments(account.username) : [];
-    tournamentsRef.current = localList;
-    setTournaments(localList);
+    const localAccount = getAccountByUsername(savedUsername);
     const loadedSettings = loadSettings();
     setSettings(loadedSettings);
-    setProfile(loadProfile(account));
-    setHydrated(true);
 
-    if (account) {
-      refreshTournaments(account);
+    if (localAccount) {
+      currentAccountRef.current = localAccount;
+      setCurrentAccount(localAccount);
+      const localList = loadTournaments(localAccount.username);
+      tournamentsRef.current = localList;
+      setTournaments(localList);
+      setProfile(loadProfile(localAccount));
+      setHydrated(true);
+      refreshTournaments(localAccount);
+    } else {
+      fetch('/api/auth', { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          const serverAccount = (data?.account || null) as AccountInfo | null;
+          if (serverAccount) {
+            currentAccountRef.current = serverAccount;
+            setCurrentAccount(serverAccount);
+            setProfile(loadProfile(serverAccount));
+            if (serverAccount.role !== 'player') {
+              saveAuthAccount(serverAccount.username);
+              const localList = loadTournaments(serverAccount.username);
+              tournamentsRef.current = localList;
+              setTournaments(localList);
+              refreshTournaments(serverAccount);
+            }
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          setHydrated(true);
+        });
     }
   }, [refreshTournaments]);
 
@@ -170,30 +199,49 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.lang = settings.language;
   }, [settings.theme, settings.language, hydrated]);
 
-  const login = (username: string, password: string): boolean => {
-    const account = authenticateAccount(username, password);
-    if (!account) return false;
-
+  const setSessionAccount = (account: AccountInfo) => {
     currentAccountRef.current = account;
     setCurrentAccount(account);
-    saveAuthAccount(account.username);
     setProfile(loadProfile(account));
+    if (account.role === 'player') {
+      saveAuthAccount(null);
+      tournamentsRef.current = [];
+      setTournaments([]);
+    } else {
+      saveAuthAccount(account.username);
+      const localList = loadTournaments(account.username);
+      tournamentsRef.current = localList;
+      setTournaments(localList);
+      refreshTournaments(account);
+    }
+  };
 
-    const localList = loadTournaments(account.username);
-    tournamentsRef.current = localList;
-    setTournaments(localList);
-
-    fetch('/api/auth', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: account.username, password }),
-    })
-      .catch(() => {})
-      .finally(() => {
-        refreshTournaments(account);
+  const login = async (username: string, password: string): Promise<LoginResult> => {
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
       });
-
-    return true;
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok && data?.account) {
+        const account = data.account as AccountInfo;
+        setSessionAccount(account);
+        return { ok: true, account };
+      }
+      return {
+        ok: false,
+        error: data?.error || 'Invalid username/email or password.',
+      };
+    } catch {
+      // Offline fallback for built-in host/admin/demo accounts
+      const fallback = authenticateAccount(username, password);
+      if (fallback) {
+        setSessionAccount(fallback);
+        return { ok: true, account: fallback };
+      }
+      return { ok: false, error: 'Network error. Please try again.' };
+    }
   };
 
   const logout = () => {
@@ -413,6 +461,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const isAuthenticated = Boolean(currentAccount);
   const isAdmin = currentAccount?.role === 'admin';
   const isDemo = currentAccount?.role === 'demo';
+  const isPlayer = currentAccount?.role === 'player';
   const canUploadDocs = currentAccount ? currentAccount.canUploadDocs : false;
   const canViewStorage = currentAccount ? currentAccount.canViewStorage : false;
   const canViewWebsiteStats = currentAccount ? currentAccount.canViewWebsiteStats : false;
@@ -429,10 +478,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated,
         isAdmin,
         isDemo,
+        isPlayer,
         canUploadDocs,
         canViewStorage,
         canViewWebsiteStats,
         login,
+        setSessionAccount,
         logout,
         addTournament,
         updateTournament,

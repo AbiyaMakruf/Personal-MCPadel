@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Lock, LogIn, User } from 'lucide-react';
+import Link from 'next/link';
+import { Loader2, Lock, LogIn, User } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 
 export default function LoginGate({ children }: { children: React.ReactNode }) {
@@ -10,6 +11,7 @@ export default function LoginGate({ children }: { children: React.ReactNode }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   if (!hydrated) {
     return (
@@ -23,14 +25,18 @@ export default function LoginGate({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     haptic();
-    const ok = login(username, password);
-    if (!ok) {
-      setError(isId ? 'Username atau password salah.' : 'Invalid username or password.');
-    } else {
-      setError('');
+    setSubmitting(true);
+    setError('');
+    const result = await login(username, password);
+    setSubmitting(false);
+    if (!result.ok) {
+      setError(
+        result.error ||
+          (isId ? 'Username/email atau password salah.' : 'Invalid username/email or password.')
+      );
     }
   };
 
@@ -101,12 +107,29 @@ export default function LoginGate({ children }: { children: React.ReactNode }) {
 
           <button
             type="submit"
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--primary)] py-3.5 text-sm font-extrabold text-[#F7F2E7] shadow-md hover:bg-[var(--primary-hover)] transition"
+            disabled={submitting}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--primary)] py-3.5 text-sm font-extrabold text-[#F7F2E7] shadow-md hover:bg-[var(--primary-hover)] disabled:opacity-60 transition"
           >
-            <LogIn className="h-4 w-4 text-[var(--gold)]" />
+            {submitting ? (
+              <Loader2 className="h-4 w-4 animate-spin text-[var(--gold)]" />
+            ) : (
+              <LogIn className="h-4 w-4 text-[var(--gold)]" />
+            )}
             {isId ? 'Masuk' : 'Sign In'}
           </button>
         </form>
+
+        <div className="flex flex-col items-center gap-1.5 pt-1 text-xs text-[var(--text-secondary)]">
+          <p>
+            {isId ? 'Belum punya akun player?' : 'New player here?'}{' '}
+            <Link href="/register" className="font-bold text-[var(--primary)] hover:underline">
+              {isId ? 'Daftar sekarang' : 'Register now'}
+            </Link>
+          </p>
+          <Link href="/" className="text-[11px] font-medium text-[var(--text-muted)] hover:underline">
+            {isId ? 'Kembali ke Beranda' : 'Back to Landing Page'}
+          </Link>
+        </div>
       </div>
     </div>
   );

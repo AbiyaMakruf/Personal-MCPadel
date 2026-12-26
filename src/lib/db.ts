@@ -103,7 +103,159 @@ export async function ensureSchema(): Promise<void> {
     SELECT 'zhorif', alias, canonical, updated_at FROM player_aliases
     ON CONFLICT (owner_id, alias) DO NOTHING
   `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      username TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'player',
+      avatar_url TEXT,
+      gender TEXT,
+      date_of_birth TEXT,
+      phone TEXT,
+      bio TEXT,
+      is_public BOOLEAN NOT NULL DEFAULT TRUE,
+      tos_accepted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      email_verified_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_idx ON users (LOWER(email))`;
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower_idx ON users (LOWER(username))`;
+  await sql`
+    CREATE TABLE IF NOT EXISTS host_player_links (
+      owner_id TEXT NOT NULL,
+      normalized_name TEXT NOT NULL,
+      linked_username TEXT NOT NULL,
+      linked_user_id TEXT NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (owner_id, normalized_name)
+    )
+  `;
   schemaReady = true;
+}
+
+export interface DbUser {
+  id: string;
+  name: string;
+  email: string;
+  username: string;
+  password_hash: string;
+  role: string;
+  avatar_url: string | null;
+  gender: string | null;
+  date_of_birth: string | null;
+  phone: string | null;
+  bio: string | null;
+  is_public: boolean;
+  tos_accepted_at: string;
+  email_verified_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function dbIsUsernameTaken(username: string): Promise<boolean> {
+  await ensureSchema();
+  const sql = getSql();
+  const normalized = username.trim().toLowerCase();
+  const rows = await sql`
+    SELECT 1 FROM users WHERE LOWER(username) = ${normalized} LIMIT 1
+  `;
+  return rows.length > 0;
+}
+
+export async function dbIsEmailTaken(email: string): Promise<boolean> {
+  await ensureSchema();
+  const sql = getSql();
+  const normalized = email.trim().toLowerCase();
+  const rows = await sql`
+    SELECT 1 FROM users WHERE LOWER(email) = ${normalized} LIMIT 1
+  `;
+  return rows.length > 0;
+}
+
+export async function dbCreateUser(input: {
+  id: string;
+  name: string;
+  email: string;
+  username: string;
+  passwordHash: string;
+  role?: 'player';
+}): Promise<DbUser> {
+  await ensureSchema();
+  const sql = getSql();
+  const email = input.email.trim().toLowerCase();
+  const username = input.username.trim().toLowerCase();
+  const name = input.name.trim();
+  const role = input.role || 'player';
+  const rows = await sql`
+    INSERT INTO users (id, name, email, username, password_hash, role, tos_accepted_at)
+    VALUES (${input.id}, ${name}, ${email}, ${username}, ${input.passwordHash}, ${role}, NOW())
+    RETURNING *
+  `;
+  return rows[0] as DbUser;
+}
+
+export async function dbFindUserByLogin(login: string): Promise<DbUser | null> {
+  await ensureSchema();
+  const sql = getSql();
+  const key = login.trim().toLowerCase();
+  const rows = await sql`
+    SELECT * FROM users
+    WHERE LOWER(username) = ${key} OR LOWER(email) = ${key}
+    LIMIT 1
+  `;
+  return rows.length > 0 ? (rows[0] as DbUser) : null;
+}
+
+export async function dbFindUserById(id: string): Promise<DbUser | null> {
+  await ensureSchema();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT * FROM users WHERE id = ${id} LIMIT 1
+  `;
+  return rows.length > 0 ? (rows[0] as DbUser) : null;
+}
+
+export async function dbFindUserByUsername(username: string): Promise<DbUser | null> {
+  await ensureSchema();
+  const sql = getSql();
+  const key = username.trim().toLowerCase();
+  const rows = await sql`
+    SELECT * FROM users WHERE LOWER(username) = ${key} LIMIT 1
+  `;
+  return rows.length > 0 ? (rows[0] as DbUser) : null;
+}
+
+export async function dbListRegisteredPlayers(query = '', limit = 8): Promise<
+  Array<{ id: string; username: string; name: string; avatar_url: string | null }>
+> {
+  await ensureSchema();
+  const sql = getSql();
+  const q = query.trim().toLowerCase();
+  if (!q) {
+    const rows = await sql`
+      SELECT id, username, name, avatar_url FROM users
+      WHERE role = 'player'
+      ORDER BY created_at DESC
+      LIMIT ${limit}
+    `;
+    return rows as Array<{ id: string; username: string; name: string; avatar_url: string | null }>;
+  }
+  const pattern = `%${q}%`;
+  const rows = await sql`
+    SELECT id, username, name, avatar_url FROM users
+    WHERE role = 'player'
+      AND (LOWER(username) LIKE ${pattern} OR LOWER(name) LIKE ${pattern})
+    ORDER BY
+      CASE WHEN LOWER(username) LIKE ${`${q}%`} THEN 0 ELSE 1 END,
+      name ASC
+    LIMIT ${limit}
+  `;
+  return rows as Array<{ id: string; username: string; name: string; avatar_url: string | null }>;
 }
 
 export function getSqlClient() {

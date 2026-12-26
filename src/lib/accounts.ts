@@ -1,18 +1,75 @@
 import { Tournament } from '@/types/tournament';
 
-export type AccountRole = 'admin' | 'organizer' | 'demo';
+export type AccountRole = 'admin' | 'organizer' | 'demo' | 'player';
 
 export interface AccountInfo {
+  id?: string;
   username: string;
   role: AccountRole;
   displayName: string;
   clubName: string;
   tier: 'PRO' | 'FREE';
   email: string;
+  avatarUrl?: string | null;
   canUploadDocs: boolean;
   canViewStorage: boolean;
   canViewWebsiteStats: boolean;
   canViewAllAccounts: boolean;
+}
+
+export const RESERVED_USERNAMES = new Set([
+  'admin',
+  'zhorif',
+  'demo',
+  'demo1',
+  'demo2',
+  'demo3',
+  'host',
+  'player',
+  'support',
+  'system',
+  'mcpadel',
+  'api',
+  'login',
+  'register',
+  'terms',
+  'privacy',
+  'live',
+  'profile',
+  'stats',
+  'discover',
+  'create',
+  'settings',
+  'root',
+  'null',
+  'undefined',
+]);
+
+export function isReservedUsername(username: string): boolean {
+  return RESERVED_USERNAMES.has(username.trim().toLowerCase());
+}
+
+export function buildPlayerAccountInfo(user: {
+  id: string;
+  username: string;
+  name: string;
+  email: string;
+  avatar_url?: string | null;
+}): AccountInfo {
+  return {
+    id: user.id,
+    username: user.username,
+    role: 'player',
+    displayName: user.name,
+    clubName: 'MC Padel Community',
+    tier: 'FREE',
+    email: user.email,
+    avatarUrl: user.avatar_url || null,
+    canUploadDocs: false,
+    canViewStorage: false,
+    canViewWebsiteStats: false,
+    canViewAllAccounts: false,
+  };
 }
 
 interface AccountRecord extends AccountInfo {

@@ -1,11 +1,17 @@
 # Project Handoff — MC Padel
 
-- **Last Updated:** 2026-12-26 03:13 +07:00
+- **Last Updated:** 2026-12-26 21:09 +07:00
 - **Last Device:** Windows
-- **Active Branch / Commit:** `main` (Multi-account RBAC: `admin`, `zhorif`, `demo1`–`demo3`)
+- **Active Branch / Commit:** `main` (Phase 1: Landing Page + Player DB Auth + Register/Login + ToS)
 - **Live Production URL:** `https://mcpadel.my.id`
 
 ## Completed
+- **Community Player Platform — Phase 1 (`src/lib/password.ts`, `src/lib/db.ts`, `src/lib/accounts.ts`, `src/lib/serverAuth.ts`, `src/app/api/auth/*`, `src/components/LandingPage.tsx`, `src/app/login/page.tsx`, `src/app/register/page.tsx`, `src/app/terms/page.tsx`, `src/app/player/page.tsx`):**
+  - Added Neon Postgres `users` and `host_player_links` tables idempotently inside `ensureSchema()`.
+  - Implemented `scrypt` salted password hashing + HMAC-SHA256 signed `httpOnly` session cookie (`mcpadel_session`).
+  - Added `POST /api/auth/register` (validates Name, Email, Username, Password, Repeat Password, disables Host role, requires ToS), `GET /api/auth/check-username` (live username availability check + reserved words), and updated `/api/auth` to authenticate built-in accounts (`admin`, `zhorif`, `demo1`–`demo3`) AND DB `player` accounts via username or email.
+  - Built responsive Desktop + Mobile `LandingPage` at `/` for logged-out visitors, standalone `/login`, `/register` (with inline ToS modal + Host *Coming Soon*), `/terms`, and Phase 1 `/player` home. Preserved 100% of existing Host/Admin `/` workflows.
+  - Added optional `linkedUsername` and `linkedUserId` to `Participant` in `src/types/tournament.ts`.
 - **Multi-Account RBAC & Demo Isolation (`src/lib/accounts.ts`, `src/lib/serverAuth.ts`, `src/app/api/auth/route.ts`, `src/lib/db.ts`, `src/lib/storage.ts`, `src/context/AppContext.tsx`):**
   - Added `admin` (`admin` / `admin`) with full cross-account visibility & moderation: account filter chips + owner pills on Home (`/`), Accounts Overview card + account filter on `/profile/stats`, full Documentation & Storage Usage access.
   - Preserved `zhorif` (`zhorif` / `zhorif`) with all existing tournaments & aliases (`ownerId` defaults to `'zhorif'`; backfilled `account_player_aliases` from `player_aliases` idempotently).
@@ -41,8 +47,9 @@
 - None. Working tree is clean and live production is healthy (`HTTP 200`).
 
 ## Next Steps
-- Optional remaining statistics items from the analyst roadmap (`#1`–`#3` Website funnel/traffic, `#5` Monthly MVP Power Ranking, `#8` Late/Early leave discipline, `#9`–`#11` Court demand heatmap & throughput).
-- Optional P0 server-side auth & API route protection.
+- **Community Player Platform — Phase 2:** Host `⋮` → **Link Players** modal (autocomplete `@username`, works on past & active tournaments, auto-link using `host_player_links` for Reclub names while allowing manual override for duplicate names), Player 3-tab Dashboard (`History` with reject/unlink match + host can re-link, `Stats` accordions, `Profile` with avatar/gender/DOB/phone/bio), and public/private shareable `/p/[username]`.
+- **Community Player Platform — Phase 3:** In-app Notifications & Announcements (`Mark All Read`), responsive Desktop + Mobile Admin Dashboard (`/admin`), and Mailtrap Email Sending API integration (Password Reset + weekly/monthly digest cron).
+- Optional `AUTH_SECRET` env var in Vercel for production session signing.
 
 ## Environment Notes
 - Required `.env.local` keys (do not commit `.env*`; never store values here):

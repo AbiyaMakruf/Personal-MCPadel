@@ -323,6 +323,9 @@ export interface Participant {
   leftAtRound?: number;
   /** For fixed teams, optional sub-player names */
   members?: [string, string];
+  /** Optional linked registered MC Padel player account */
+  linkedUsername?: string;
+  linkedUserId?: string;
 }
 
 export interface SetScore {

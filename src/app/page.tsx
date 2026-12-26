@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
+import LandingPage from '@/components/LandingPage';
 import SelectField from '@/components/SelectField';
 import { useApp } from '@/context/AppContext';
 import { ALL_OWNER_ACCOUNTS, getTournamentOwner } from '@/lib/accounts';
@@ -60,10 +61,18 @@ export default function HomePage() {
     duplicateTournament,
     haptic,
     currentAccount,
+    isAuthenticated,
     isAdmin,
     isDemo,
+    isPlayer,
   } = useApp();
   const isId = settings.language === 'id';
+
+  useEffect(() => {
+    if (hydrated && isAuthenticated && isPlayer) {
+      router.replace('/player');
+    }
+  }, [hydrated, isAuthenticated, isPlayer, router]);
 
   const [statusTab, setStatusTab] = useState<'all' | 'active' | 'past'>('all');
   const [ownerFilter, setOwnerFilter] = useState<string>('all');
@@ -276,6 +285,26 @@ export default function HomePage() {
       setCollapsedGroups(next);
     }
   };
+
+  if (!hydrated) {
+    return (
+      <div className="min-h-dvh flex items-center justify-center bg-[var(--bg-page)] mc-net-pattern">
+        <div className="h-12 w-12 rounded-full border-4 border-[var(--gold)] border-t-[var(--primary)] animate-spin" />
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LandingPage />;
+  }
+
+  if (isPlayer) {
+    return (
+      <div className="min-h-dvh flex items-center justify-center bg-[var(--bg-page)] mc-net-pattern">
+        <div className="h-12 w-12 rounded-full border-4 border-[var(--gold)] border-t-[var(--primary)] animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <AppShell>
