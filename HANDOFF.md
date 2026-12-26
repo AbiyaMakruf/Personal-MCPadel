@@ -1,11 +1,16 @@
 # Project Handoff — MC Padel
 
-- **Last Updated:** 2026-12-26 21:21 +07:00
+- **Last Updated:** 2026-12-26 21:30 +07:00
 - **Last Device:** Windows
-- **Active Branch / Commit:** `main` (Phase 2: Link Players, Auto-Link, Player 3-Tab Dashboard, Public Profile)
+- **Active Branch / Commit:** `main` (Phase 3 complete: Notifications, Admin Dashboard, Mailtrap Email)
 - **Live Production URL:** `https://mcpadel.my.id`
 
 ## Completed
+- **Community Player Platform — Phase 3 (`src/lib/mail.ts`, `src/components/NotificationBell.tsx`, `src/app/admin/page.tsx`, `src/app/api/notifications/*`, `src/app/api/announcements/route.ts`, `src/app/api/admin/overview/route.ts`, `src/app/api/auth/forgot-password/route.ts`, `src/app/api/auth/reset-password/route.ts`, `src/app/api/cron/player-digest/route.ts`, `src/app/forgot-password/page.tsx`, `src/app/reset-password/page.tsx`, `vercel.json`):**
+  - Added Neon Postgres `notifications` and `password_reset_tokens` tables idempotently in `ensureSchema()`.
+  - Added in-app **Notifications & Announcements**: header `NotificationBell` (Player: 🔔 unread badge + **Mark All Read**; Host/Admin: compact announcement composer to *All Registered Players* or *Specific Tournament*; disabled on `demo1`–`demo3`). `LinkPlayersModal` automatically fires `'match_linked'` notifications when new links are saved.
+  - Added responsive **Desktop + Mobile Admin Dashboard** (`/admin`): left sidebar + wide grid on desktop (`lg:`), compact horizontal pill tabs on mobile (`Overview`, `Tournaments`, `Players`, `Announcements`, `Analytics & Storage`). `admin` logins route directly to `/admin`.
+  - Added **Mailtrap Email Sending API** client (`src/lib/mail.ts`), **Forgot / Reset Password** flow (`/forgot-password`, `/reset-password`), and weekly Monday cron digest (`/api/cron/player-digest` via `vercel.json`).
 - **Community Player Platform — Phase 2 (`src/components/LinkPlayersModal.tsx`, `src/components/PlayerShell.tsx`, `src/lib/playerProfileStats.ts`, `src/app/api/players/*`, `src/app/api/host/player-links/route.ts`, `src/app/api/player/*`, `src/app/player/*`, `src/app/p/[username]/page.tsx`):**
   - Added **Link Players (`@`)** inside `/tournament/[id]` header `⋮` menu (works on **both Active AND Finished/Past** tournaments; hidden on `demo1`–`demo3`). Features live `@username` autocomplete, 1-tap **Auto-Match**, manual override for duplicate names, and saved `host_player_links` auto-linking on new tournaments (`POST /api/tournaments`).
   - Added minimalist 3-tab mobile **Player Dashboard** (`PlayerShell`):
@@ -54,8 +59,8 @@
 - None. Working tree is clean and live production is healthy (`HTTP 200`).
 
 ## Next Steps
-- **Community Player Platform — Phase 3:** In-app Notifications & Announcements (`Mark All Read` + auto-notify on `LinkPlayersModal` save + Host/Admin broadcast), responsive Desktop + Mobile Admin Dashboard (`/admin`), and Mailtrap Email Sending API integration (Password Reset + weekly/monthly digest cron).
-- Optional `AUTH_SECRET` env var in Vercel for production session signing.
+- Deploy Phase 3 to Vercel production (`npx vercel --prod --yes`).
+- Configure Mailtrap Sending Domain (`mcpadel.my.id` DNS SPF/DKIM/DMARC) and add optional env vars to Vercel to activate outbound emails: `AUTH_SECRET`, `MAILTRAP_API_TOKEN`, `MAIL_FROM`, `CRON_SECRET`.
 
 ## Environment Notes
 - Required `.env.local` keys (do not commit `.env*`; never store values here):

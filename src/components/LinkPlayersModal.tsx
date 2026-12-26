@@ -148,6 +148,28 @@ export default function LinkPlayersModal({
         }).catch(() => {});
       }
 
+      // Auto-notify newly linked players
+      const prevLinked = new Set(
+        tournament.participants
+          .filter((p) => p.linkedUserId)
+          .map((p) => `${p.id}:${p.linkedUserId}`)
+      );
+      const newlyLinked = draft
+        .filter((p) => p.linkedUserId && p.linkedUsername && !prevLinked.has(`${p.id}:${p.linkedUserId}`))
+        .map((p) => ({ userId: p.linkedUserId!, username: p.linkedUsername! }));
+
+      if (newlyLinked.length > 0) {
+        fetch('/api/notifications/match-linked', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tournamentId: tournament.id,
+            tournamentName: tournament.name,
+            recipients: newlyLinked,
+          }),
+        }).catch(() => {});
+      }
+
       onSaveLinks(draft);
       onClose();
     } finally {

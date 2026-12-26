@@ -135,6 +135,32 @@ export async function ensureSchema(): Promise<void> {
       PRIMARY KEY (owner_id, normalized_name)
     )
   `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS notifications (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      link_url TEXT,
+      sender_username TEXT,
+      is_read BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE INDEX IF NOT EXISTS notifications_user_idx
+    ON notifications (user_id, is_read, created_at DESC)
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      token_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL,
+      used_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
   schemaReady = true;
 }
 
@@ -369,6 +395,158 @@ export async function dbListTournamentsLinkedToPlayer(
     ORDER BY COALESCE(data->>'date', updated_at::text) DESC
   `;
   return rows.map((r) => r.data as Tournament);
+}
+
+export interface DbNotification {
+  id: string;
+  user_id: string;
+  type: string;
+  title: string;
+  body: string;
+  link_url: string | null;
+  sender_username: string | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+export async function dbCreateNotifications(
+  items: Array<{
+    id: string;
+    userId: string;
+    type: 'match_linked' | 'announcement' | 'system';
+    title: string;
+    body: string;
+    linkUrl?: string | null;
+    senderUsername?: string | null;
+  }>
+): Promise<void> {
+  if (items.length === 0) return;
+  await ensureSchema();
+  const sql = getSql();
+  for (const n of items) {
+    await sql`
+      INSERT INTO notifications (id, user_id, type, title, body, link_url, sender_username)
+      VALUES (
+        ${n.id},
+        ${n.userId},
+        ${n.type},
+        ${n.title},
+        ${n.body},
+        ${n.linkUrl || null},
+        ${n.senderUsername || null}
+      )
+    `;
+  }
+}
+
+export async function dbListUserNotifications(
+  userId: string,
+  limit = 30
+): Promise<{ notifications: DbNotification[]; unreadCount: number }> {
+  await ensureSchema();
+  const sql = getSql();
+  const [rows, countRows] = await Promise.all([
+    sql`
+      SELECT * FROM notifications
+      WHERE user_id = ${userId}
+      ORDER BY created_at DESC
+      LIMIT ${limit}
+    `,
+    sql`
+      SELECT COUNT(*)::int AS cnt FROM notifications
+      WHERE user_id = ${userId} AND is_read = FALSE
+    `,
+  ]);
+  return {
+    notifications: rows as DbNotification[],
+    unreadCount: Number(countRows[0]?.cnt || 0),
+  };
+}
+
+export async function dbMarkNotificationRead(userId: string, id: string): Promise<void> {
+  await ensureSchema();
+  const sql = getSql();
+  await sql`
+    UPDATE notifications SET is_read = TRUE
+    WHERE user_id = ${userId} AND id = ${id}
+  `;
+}
+
+export async function dbMarkAllNotificationsRead(userId: string): Promise<void> {
+  await ensureSchema();
+  const sql = getSql();
+  await sql`
+    UPDATE notifications SET is_read = TRUE
+    WHERE user_id = ${userId} AND is_read = FALSE
+  `;
+}
+
+export async function dbListAllPlayers(): Promise<
+  Array<{
+    id: string;
+    name: string;
+    username: string;
+    email: string;
+    avatar_url: string | null;
+    is_public: boolean;
+    gender: string | null;
+    created_at: string;
+  }>
+> {
+  await ensureSchema();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT id, name, username, email, avatar_url, is_public, gender, created_at
+    FROM users
+    WHERE role = 'player'
+    ORDER BY created_at DESC
+  `;
+  return rows as Array<{
+    id: string;
+    name: string;
+    username: string;
+    email: string;
+    avatar_url: string | null;
+    is_public: boolean;
+    gender: string | null;
+    created_at: string;
+  }>;
+}
+
+export async function dbCreatePasswordResetToken(
+  userId: string,
+  tokenHash: string,
+  expiresAtIso: string
+): Promise<void> {
+  await ensureSchema();
+  const sql = getSql();
+  await sql`
+    INSERT INTO password_reset_tokens (token_hash, user_id, expires_at)
+    VALUES (${tokenHash}, ${userId}, ${expiresAtIso}::timestamptz)
+  `;
+}
+
+export async function dbConsumePasswordResetToken(tokenHash: string): Promise<string | null> {
+  await ensureSchema();
+  const sql = getSql();
+  const rows = await sql`
+    UPDATE password_reset_tokens
+    SET used_at = NOW()
+    WHERE token_hash = ${tokenHash}
+      AND used_at IS NULL
+      AND expires_at > NOW()
+    RETURNING user_id
+  `;
+  return rows.length > 0 ? String(rows[0].user_id) : null;
+}
+
+export async function dbUpdateUserPassword(userId: string, passwordHash: string): Promise<void> {
+  await ensureSchema();
+  const sql = getSql();
+  await sql`
+    UPDATE users SET password_hash = ${passwordHash}, updated_at = NOW()
+    WHERE id = ${userId}
+  `;
 }
 
 export function getSqlClient() {

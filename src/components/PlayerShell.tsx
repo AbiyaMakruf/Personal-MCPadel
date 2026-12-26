@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { BarChart3, History, User } from 'lucide-react';
+import NotificationBell from '@/components/NotificationBell';
 import { useApp } from '@/context/AppContext';
 
 export default function PlayerShell({
@@ -71,6 +72,7 @@ export default function PlayerShell({
               </span>
             </div>
           </Link>
+          <NotificationBell />
         </div>
       </header>
 

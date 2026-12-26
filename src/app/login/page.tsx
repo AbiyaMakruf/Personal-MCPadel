@@ -8,7 +8,7 @@ import { useApp } from '@/context/AppContext';
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, isAuthenticated, isPlayer, hydrated, settings, haptic } = useApp();
+  const { login, isAuthenticated, isPlayer, isAdmin, hydrated, settings, haptic } = useApp();
   const isId = settings.language === 'id';
 
   const [identifier, setIdentifier] = useState('');
@@ -19,8 +19,9 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!hydrated || !isAuthenticated) return;
-    router.replace(isPlayer ? '/player' : '/');
-  }, [hydrated, isAuthenticated, isPlayer, router]);
+    if (isPlayer) router.replace('/player');
+    else if (isAdmin) router.replace('/admin');
+  }, [hydrated, isAuthenticated, isPlayer, isAdmin, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,7 +37,13 @@ export default function LoginPage() {
       );
       return;
     }
-    router.replace(res.account?.role === 'player' ? '/player' : '/');
+    router.replace(
+      res.account?.role === 'player'
+        ? '/player'
+        : res.account?.role === 'admin'
+        ? '/admin'
+        : '/'
+    );
   };
 
   return (
@@ -136,12 +143,17 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <p className="text-center text-xs text-[var(--text-secondary)]">
-          {isId ? 'Belum punya akun?' : "Don't have an account?"}{' '}
-          <Link href="/register" className="font-bold text-[var(--primary)] hover:underline">
-            {isId ? 'Daftar sebagai Player' : 'Register as Player'}
+        <div className="flex flex-col items-center gap-1.5 text-center text-xs text-[var(--text-secondary)]">
+          <Link href="/forgot-password" className="text-[11px] font-semibold text-[var(--text-muted)] hover:text-[var(--primary)] hover:underline">
+            {isId ? 'Lupa kata sandi?' : 'Forgot password?'}
           </Link>
-        </p>
+          <p>
+            {isId ? 'Belum punya akun?' : "Don't have an account?"}{' '}
+            <Link href="/register" className="font-bold text-[var(--primary)] hover:underline">
+              {isId ? 'Daftar sebagai Player' : 'Register as Player'}
+            </Link>
+          </p>
+        </div>
       </div>
     </main>
   );

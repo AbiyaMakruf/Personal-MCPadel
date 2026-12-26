@@ -7,6 +7,7 @@ import { ArrowLeft, Home, Settings, User } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import SettingsModal from './SettingsModal';
 import LoginGate from './LoginGate';
+import NotificationBell from './NotificationBell';
 import PullToRefresh from './PullToRefresh';
 
 interface AppShellProps {
@@ -95,6 +96,7 @@ export default function AppShell({
 
           <div className="flex items-center gap-1.5 shrink-0">
             {rightActions}
+            {!publicMode && <NotificationBell />}
             {!publicMode && (
               <button
                 type="button"

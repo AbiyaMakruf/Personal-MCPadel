@@ -71,8 +71,10 @@ export default function HomePage() {
   useEffect(() => {
     if (hydrated && isAuthenticated && isPlayer) {
       router.replace('/player');
+    } else if (hydrated && isAuthenticated && isAdmin) {
+      router.replace('/admin');
     }
-  }, [hydrated, isAuthenticated, isPlayer, router]);
+  }, [hydrated, isAuthenticated, isPlayer, isAdmin, router]);
 
   const [statusTab, setStatusTab] = useState<'all' | 'active' | 'past'>('all');
   const [ownerFilter, setOwnerFilter] = useState<string>('all');
