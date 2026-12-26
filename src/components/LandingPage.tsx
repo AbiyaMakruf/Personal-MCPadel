@@ -20,24 +20,24 @@ export default function LandingPage() {
   const features = [
     {
       icon: Trophy,
-      title: isId ? 'Riwayat & Statistik Pribadi' : 'Personal History & Stats',
+      title: isId ? 'Riwayat & Statistik Pribadi' : 'Match History & Stats',
       desc: isId
         ? 'Catat setiap pertandingan yang dihubungkan host ke akunmu — lengkap dengan win rate, partner terbaik, dan tren performa.'
-        : 'Track every match linked by your host — complete with win rate, best partners, and form trend.',
+        : 'Review your past matches, win rates, best partners, and performance trends anytime.',
     },
     {
       icon: Sparkles,
-      title: isId ? 'Live Scoreboard & Court Reveal' : 'Live Scoreboard & Court Reveal',
+      title: isId ? 'Live Scoreboard & Court Reveal' : 'Live Scoreboard',
       desc: isId
         ? 'Buka link turnamen dengan animasi pembuka elegan dan pantau skor real-time dari lapangan mana pun.'
-        : 'Open shared tournament links with an animated entrance and follow real-time court scores.',
+        : 'Follow real-time match scores and court updates directly from any shared tournament link.',
     },
     {
       icon: Share2,
       title: isId ? 'Profil Player yang Bisa Dibagikan' : 'Shareable Player Profile',
       desc: isId
         ? 'Atur profil jadi publik atau privat dan bagikan link statistik padelmu ke teman atau komunitas.'
-        : 'Toggle public or private visibility and share your personal padel profile link anytime.',
+        : 'Control your privacy settings and easily share your padel stats and profile link with friends.',
     },
   ];
 
@@ -123,7 +123,7 @@ export default function LandingPage() {
               <p className="mx-auto max-w-xl text-sm sm:text-base leading-relaxed text-[var(--text-secondary)] lg:mx-0">
                 {isId
                   ? 'Daftar sebagai player gratis, hubungkan akunmu saat main bersama host MC Padel, lalu pantau statistik, win rate, dan riwayat pertandinganmu kapan saja.'
-                  : 'Create a free player account, link your username with MC Padel hosts, and track your stats, win rate, and match history anytime.'}
+                  : 'Create a free account to automatically track your match history, win rate, and rankings from every MC Padel session.'}
               </p>
 
               <div className="flex flex-col gap-3 sm:flex-row sm:justify-center lg:justify-start">
@@ -132,7 +132,7 @@ export default function LandingPage() {
                   onClick={() => haptic()}
                   className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[var(--primary)] px-6 py-3.5 text-sm font-extrabold text-[#F7F2E7] shadow-md hover:bg-[var(--primary-hover)] transition"
                 >
-                  {isId ? 'Daftar Gratis sebagai Player' : 'Register Free as Player'}
+                  {isId ? 'Daftar Gratis sebagai Player' : 'Create Free Account'}
                   <ArrowRight className="h-4 w-4 text-[var(--gold)]" />
                 </Link>
                 <Link
@@ -140,7 +140,7 @@ export default function LandingPage() {
                   onClick={() => haptic()}
                   className="inline-flex items-center justify-center rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-6 py-3.5 text-sm font-bold text-[var(--primary)] hover:bg-[var(--bg-elevated)] transition"
                 >
-                  {isId ? 'Sudah Punya Akun? Masuk' : 'Already Have an Account? Login'}
+                  {isId ? 'Sudah Punya Akun? Masuk' : 'Log In'}
                 </Link>
               </div>
             </div>
@@ -201,7 +201,7 @@ export default function LandingPage() {
                   <p className="text-[11px] text-[var(--text-muted)]">
                     {isId
                       ? 'Terhubung otomatis dari host turnamen ke akunmu.'
-                      : 'Linked straight from your tournament host to your profile.'}
+                      : 'Synced automatically from your latest session.'}
                   </p>
                 </div>
               </div>
